@@ -1,13 +1,15 @@
 import io
 import zipfile
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from common import config
-from common.data import CLEAN_COLUMNS, clean, extract_train_csv, load_trips, prepare
+from common.data import CLEAN_COLUMNS, clean, extract_train_csv, load_raw, load_trips, prepare
 from common.geo import haversine_km
+from common.prepare_data import output_paths
 
 
 def _with_bad_rows(raw_rows) -> pd.DataFrame:
@@ -66,11 +68,38 @@ def test_flags_are_set_but_rows_kept(raw_rows):
         pd.Timestamp(raw.loc[0, "pickup_datetime"]) + pd.Timedelta(seconds=config.DURATION_OUTLIER_S + 1)
     ).strftime("%Y-%m-%d %H:%M:%S")
     raw.loc[1, ["dropoff_longitude", "dropoff_latitude"]] = raw.loc[1, ["pickup_longitude", "pickup_latitude"]].values
+    # row 2: about 5 km in 7 seconds
+    raw.loc[2, "trip_duration"] = 7
+    raw.loc[2, "dropoff_datetime"] = (pd.Timestamp(raw.loc[2, "pickup_datetime"]) + pd.Timedelta(seconds=7)).strftime(
+        "%Y-%m-%d %H:%M:%S"
+    )
     cleaned, report = clean(raw)
     assert len(cleaned) == 10
-    assert cleaned["duration_outlier"].tolist()[:2] == [True, False]
-    assert cleaned["zero_length"].tolist()[:2] == [False, True]
-    assert list(report.flagged.values()) == [1, 1]
+    assert cleaned["duration_outlier"].tolist()[:3] == [True, False, False]
+    assert cleaned["zero_length"].tolist()[:3] == [False, True, False]
+    assert cleaned["speed_outlier"].tolist()[:3] == [False, False, True]
+    assert list(report.flagged.values()) == [1, 1, 1]
+
+
+def test_speed_outlier_threshold(raw_rows):
+    cleaned, _ = clean(raw_rows(200))
+    speed = cleaned["distance_km"] / (cleaned["trip_duration"] / 3600)
+    assert (cleaned["speed_outlier"] == (speed > config.SPEED_OUTLIER_KMH)).all()
+    assert not cleaned["speed_outlier"].any()  # the fixture's trips are slow
+
+
+def test_load_raw_parses_floats_exactly(tmp_path, raw_rows):
+    # The float32-looking strings of train.csv; pandas 2's default parser is
+    # off in the last bit for many of them, round_trip parsing is exact.
+    rng = np.random.default_rng(1)
+    lon = (-74.0 + rng.random(2000) * 0.3).astype(np.float32).astype(np.float64)
+    text = [f"{v:.15f}" for v in lon]
+    raw = raw_rows(2000)
+    raw["pickup_longitude"] = text
+    path = tmp_path / "train.csv"
+    raw.to_csv(path, index=False)
+    parsed = load_raw(path)["pickup_longitude"].to_numpy()
+    assert parsed.tolist() == [float(t) for t in text]
 
 
 def test_report_markdown_lists_every_rule(raw_rows):
@@ -132,3 +161,9 @@ def test_prepare_warns_when_row_count_is_not_kaggles(tmp_path, raw_rows):
     with pytest.warns(UserWarning, match="1,458,644"):
         report = prepare(raw, tmp_path / "c.parquet", tmp_path / "r.json")
     assert report.rows_clean == 20
+
+
+def test_nrows_run_never_overwrites_the_full_file():
+    assert output_paths(None) == (config.CLEAN_PARQUET, config.CLEANING_REPORT_JSON)
+    assert output_paths(50_000) == (config.SAMPLE_PARQUET, config.SAMPLE_REPORT_JSON)
+    assert output_paths(50_000, "x.parquet", "x.json") == (Path("x.parquet"), Path("x.json"))

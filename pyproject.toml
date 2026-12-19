@@ -8,6 +8,7 @@ version = "0.1.0"
 description = "Multi-Dimensional Data Structures, Project 2: geometric data structures on NYC taxi trips"
 readme = "README.md"
 requires-python = ">=3.11"
+# Ranges for pip; the exact versions the team uses are in requirements-lock.txt.
 dependencies = [
     "numpy>=1.26",
     "pandas>=2.1",
@@ -17,7 +18,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # pyproj is used only in tests, to check our own UTM projection.
-dev = ["pytest>=8", "pyproj>=3.6"]
+dev = ["pytest>=8", "pyproj>=3.6", "ruff>=0.6"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -25,3 +26,12 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+# One formatter for everyone, so nobody's commits reformat someone else's code:
+#   ruff format .     and     ruff check .
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]

@@ -56,3 +56,11 @@ def test_utm_distance_close_to_haversine_in_nyc():
     x2, y2 = lonlat_to_utm(-73.7781, 40.6413)
     planar_km = np.hypot(x2 - x1, y2 - y1) / 1000
     assert planar_km == pytest.approx(haversine_km(-73.985428, 40.748817, -73.7781, 40.6413), rel=5e-3)
+
+
+def test_to_int_mm_is_exact_integer_millimetres():
+    from common.geo import to_int_mm
+
+    assert to_int_mm(585650.8369) == 585650837
+    mm = to_int_mm(np.array([0.0004, 0.0006, -1.2345]))
+    assert mm.dtype == np.int64 and mm.tolist() == [0, 1, -1234]

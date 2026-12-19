@@ -2,6 +2,9 @@
 
 Every R-tree test compares against these. A box is closed on both ends:
 a point p is inside when lo[i] <= p[i] <= hi[i] for every axis i.
+
+Points are identified by row id, not coordinates (some trips share an exact point).
+Raw degrees/seconds are fine for volume-based splits and STR; R* margins or kNN need an explicit scale.
 """
 
 import numpy as np

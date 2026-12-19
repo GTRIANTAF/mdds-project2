@@ -6,6 +6,7 @@
 * ``lonlat_to_utm``: WGS84 lon/lat to UTM zone 18N metres, for task 4's
   planar segments. Implemented with the Krueger series (accurate to well
   under a millimetre inside the zone), so no projection library is needed.
+* ``to_int_mm``: UTM metres to integer millimetres, for exact geometry in task 4.
 
 All functions accept scalars or numpy arrays and broadcast like numpy.
 """
@@ -22,13 +23,8 @@ def _scalar_or_array(x):
 
 def haversine_km(lon1, lat1, lon2, lat2):
     """Great-circle distance in km between (lon1, lat1) and (lon2, lat2)."""
-    lon1, lat1, lon2, lat2 = (
-        np.radians(np.asarray(v, dtype=np.float64)) for v in (lon1, lat1, lon2, lat2)
-    )
-    h = (
-        np.sin((lat2 - lat1) / 2) ** 2
-        + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2
-    )
+    lon1, lat1, lon2, lat2 = (np.radians(np.asarray(v, dtype=np.float64)) for v in (lon1, lat1, lon2, lat2))
+    h = np.sin((lat2 - lat1) / 2) ** 2 + np.cos(lat1) * np.cos(lat2) * np.sin((lon2 - lon1) / 2) ** 2
     d = 2 * EARTH_RADIUS_KM * np.arcsin(np.sqrt(np.clip(h, 0.0, 1.0)))
     return _scalar_or_array(d)
 
@@ -77,3 +73,9 @@ def lonlat_to_utm(lon, lat, zone: int = UTM_ZONE):
     x = _FALSE_EASTING + _K0 * _RECTIFYING_A * x_sum
     y = _K0 * _RECTIFYING_A * y_sum
     return _scalar_or_array(x), _scalar_or_array(y)
+
+
+def to_int_mm(metres):
+    """UTM metres -> int64 millimetres, so task 4 can do exact orientation tests with Python ints."""
+    mm = np.rint(np.asarray(metres, dtype=np.float64) * 1000.0).astype(np.int64)
+    return int(mm) if mm.ndim == 0 else mm

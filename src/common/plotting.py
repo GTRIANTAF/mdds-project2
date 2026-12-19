@@ -16,10 +16,14 @@ Usage::
 ``theory`` draws a dashed reference curve c * g(x) for a series. The
 constant c is fitted to that series' measurements (least squares on the log
 scale), so the curve shows whether the *shape* of the growth matches.
+
+Theory functions of two arguments, g(n, k), are output-sensitive: k is the measured output_size.
+``colors={"build_str": PALETTE[0]}`` keeps a series' colour the same in every figure.
 """
 
+import inspect
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -31,14 +35,23 @@ from .config import FIGURES_DIR
 PALETTE = ["#0072B2", "#E69F00", "#009E73", "#D55E00", "#CC79A7", "#56B4E9", "#F0E442", "#000000"]
 MARKERS = ["o", "s", "^", "D", "v", "P", "X", "*"]
 
-THEORY: dict[str, Callable[[np.ndarray], np.ndarray]] = {
+THEORY: dict[str, Callable[..., np.ndarray]] = {
     "1": lambda n: np.ones_like(n, dtype=float),
     "log n": lambda n: np.log2(n),
     "sqrt n": lambda n: np.sqrt(n),
     "n": lambda n: np.asarray(n, dtype=float),
     "n log n": lambda n: n * np.log2(n),
     "n^2": lambda n: np.asarray(n, dtype=float) ** 2,
+    # output-sensitive, called as g(n, k)
+    "log n + k": lambda n, k: np.log2(n) + k,
+    "(n+k) log n": lambda n, k: (n + k) * np.log2(n),
+    "n k": lambda n, k: np.asarray(n, dtype=float) * np.maximum(k, 1),
 }
+
+
+def uses_output_size(g: Callable) -> bool:
+    return len(inspect.signature(g).parameters) == 2
+
 
 AXIS_LABELS = {
     "n": "n (number of trips)",
@@ -78,11 +91,11 @@ def load_results(*paths) -> pd.DataFrame:
     return df
 
 
-def fit_constant(x, y, g: Callable) -> float:
-    """c minimising the log-scale error of y ~ c * g(x)."""
+def fit_constant(x, y, g: Callable, k=None) -> float:
+    """c minimising the log-scale error of y ~ c * g(x) (or c * g(x, k))."""
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
-    gx = g(x)
+    gx = np.asarray(g(x, np.asarray(k, dtype=float)) if k is not None else g(x), dtype=float)
     ok = (y > 0) & (gx > 0)
     if not ok.any():
         return float("nan")
@@ -102,6 +115,7 @@ def plot_scaling(
     loglog: bool = True,
     out: str | Path | None = None,
     ax=None,
+    colors: dict[str, str] | None = None,
 ):
     """Line plot of ``y`` against ``x``, one line per value of ``series``.
 
@@ -116,16 +130,23 @@ def plot_scaling(
 
     groups = df.groupby(series, sort=False) if series else [("", df)]
     for i, (name, part) in enumerate(groups):
-        agg = part.groupby(x, as_index=False)[y].median().sort_values(x)
-        color = PALETTE[i % len(PALETTE)]
+        cols = [y] if y == "output_size" or "output_size" not in part else [y, "output_size"]
+        agg = part.groupby(x, as_index=False)[cols].median().sort_values(x)
+        color = (colors or {}).get(name, PALETTE[i % len(PALETTE)])
         ax.plot(agg[x], agg[y], marker=MARKERS[i % len(MARKERS)], color=color, label=str(name))
         if name in theory:
             label, g = theory[name]
-            c = fit_constant(agg[x], agg[y], g)
-            xs = np.geomspace(agg[x].min(), agg[x].max(), 100) if loglog else np.linspace(
-                agg[x].min(), agg[x].max(), 100
-            )
-            ax.plot(xs, c * g(xs), linestyle="--", color=color, alpha=0.7, label=f"{name}: c·{label}")
+            if uses_output_size(g):
+                k = agg["output_size"].to_numpy(dtype=float)
+                c = fit_constant(agg[x], agg[y], g, k)
+                xs = agg[x].to_numpy(dtype=float)
+                ys = c * g(xs, k)
+            else:
+                c = fit_constant(agg[x], agg[y], g)
+                lo, hi = agg[x].min(), agg[x].max()
+                xs = np.geomspace(lo, hi, 100) if loglog else np.linspace(lo, hi, 100)
+                ys = c * g(xs)
+            ax.plot(xs, ys, linestyle="--", color=color, alpha=0.7, label=f"{name}: c·{label}")
 
     if loglog:
         ax.set_xscale("log")

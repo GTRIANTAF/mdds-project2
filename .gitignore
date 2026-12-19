@@ -26,4 +26,9 @@ Thumbs.db
 
 # Output of bench/bench_example.py (a demo, not a result)
 bench/results/example.csv
+bench/results/example.meta.json
 report/figures/example.png
+
+# `--quick` bench runs are for trying code, not results
+bench/results/*_quick.csv
+bench/results/*_quick.meta.json

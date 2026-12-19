@@ -19,6 +19,7 @@ rule that drops it):
 Rows that stay but are marked:
 
 * ``duration_outlier``: ``trip_duration > DURATION_OUTLIER_S``
+* ``speed_outlier``: straight-line speed above ``SPEED_OUTLIER_KMH`` (impossible records)
 * ``zero_length``: pickup and dropoff coordinates are identical
 
 Columns added for the other tasks:
@@ -43,6 +44,9 @@ import pandas as pd
 from . import config
 from .geo import haversine_km, lonlat_to_utm
 from .timeutil import parse_ts_column
+
+# Exact float parsing, so pandas 2 and 3 give bit-identical coordinates (pandas 3 does it by default).
+_EXACT_FLOATS = {} if int(pd.__version__.split(".")[0]) >= 3 else {"float_precision": "round_trip"}
 
 RAW_COLUMNS = [
     "id",
@@ -76,6 +80,7 @@ CLEAN_COLUMNS = [
     "dropoff_y",
     "distance_km",
     "duration_outlier",
+    "speed_outlier",
     "zero_length",
 ]
 
@@ -112,11 +117,15 @@ def extract_train_csv(zip_path, out_path=config.RAW_CSV) -> Path:
     which holds train.zip, test.zip and sample_submission.zip) or
     ``train.zip`` on its own. Only train.csv is read; nothing else is unpacked.
     """
-    archive = zipfile.ZipFile(zip_path)
+    with zipfile.ZipFile(zip_path) as outer:
+        if "train.zip" in outer.namelist():  # whole-competition download: one zip per file
+            with zipfile.ZipFile(io.BytesIO(outer.read("train.zip"))) as inner:
+                return _copy_train_csv(inner, zip_path, out_path)
+        return _copy_train_csv(outer, zip_path, out_path)
+
+
+def _copy_train_csv(archive: zipfile.ZipFile, zip_path, out_path) -> Path:
     names = archive.namelist()
-    if "train.zip" in names:  # whole-competition download: one zip per file
-        archive = zipfile.ZipFile(io.BytesIO(archive.read("train.zip")))
-        names = archive.namelist()
     matches = [n for n in names if n.rsplit("/", 1)[-1] == "train.csv"]
     if len(matches) != 1:
         raise ValueError(f"expected one train.csv in {zip_path}, found {names}")
@@ -132,7 +141,7 @@ def load_raw(path=config.RAW_CSV, nrows: int | None = None) -> pd.DataFrame:
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(f"{path} not found. See data/README.md for how to download it.")
-    return pd.read_csv(path, nrows=nrows, usecols=RAW_COLUMNS)
+    return pd.read_csv(path, nrows=nrows, usecols=RAW_COLUMNS, **_EXACT_FLOATS)
 
 
 def _in_bbox(lon: pd.Series, lat: pd.Series) -> pd.Series:
@@ -151,6 +160,7 @@ def clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, CleaningReport]:
         settings={
             "nyc_bbox": dict(config.NYC_BBOX),
             "duration_outlier_s": config.DURATION_OUTLIER_S,
+            "speed_outlier_kmh": config.SPEED_OUTLIER_KMH,
             "drop_zero_passengers": config.DROP_ZERO_PASSENGERS,
             "utm_zone": config.UTM_ZONE,
             "timestamps": "local NYC wall clock as seconds since 1970-01-01, no DST conversion",
@@ -214,11 +224,12 @@ def clean(raw: pd.DataFrame) -> tuple[pd.DataFrame, CleaningReport]:
         }
     )
     out["duration_outlier"] = out["trip_duration"] > config.DURATION_OUTLIER_S
+    speed_kmh = out["distance_km"] / (out["trip_duration"] / 3600)  # duration > 0 here
+    out["speed_outlier"] = speed_kmh > config.SPEED_OUTLIER_KMH
     out["zero_length"] = (plon == dlon) & (plat == dlat)
     report.flagged = {
-        f"trip_duration > {config.DURATION_OUTLIER_S} s (duration_outlier)": int(
-            out["duration_outlier"].sum()
-        ),
+        f"trip_duration > {config.DURATION_OUTLIER_S} s (duration_outlier)": int(out["duration_outlier"].sum()),
+        f"straight-line speed > {config.SPEED_OUTLIER_KMH:g} km/h (speed_outlier)": int(out["speed_outlier"].sum()),
         "pickup == dropoff coordinates (zero_length)": int(out["zero_length"].sum()),
     }
     report.rows_clean = len(out)
