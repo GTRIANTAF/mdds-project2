@@ -32,3 +32,7 @@ report/figures/example.png
 # `--quick` bench runs are for trying code, not results
 bench/results/*_quick.csv
 bench/results/*_quick.meta.json
+
+# Local drafts, not part of the project
+src/skyline/p2_features.py
+tests/tests_skyline_oracle.py
