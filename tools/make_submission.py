@@ -25,10 +25,15 @@ def files_to_ship() -> list[str]:
     return sorted(n for n in set(out.splitlines()) if (REPO_ROOT / n).is_file())
 
 
+def _size_mb(name: str) -> float:
+    path = REPO_ROOT / name
+    return path.stat().st_size / 2**20 if path.is_file() else 0.0
+
+
 def check(names: list[str]) -> None:
     """Safety net: no data files, no huge files."""
     bad = [n for n in names if n.startswith("data/") and n != "data/README.md"]
-    bad += [n for n in names if (REPO_ROOT / n).stat().st_size > MAX_FILE_MB * 2**20]
+    bad += [n for n in names if n not in bad and _size_mb(n) > MAX_FILE_MB]
     if bad:
         raise SystemExit("Refusing to build the ZIP, these must not be shipped:\n  " + "\n  ".join(bad))
 
