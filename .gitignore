@@ -1,0 +1,25 @@
+# Data: too large for git, everyone downloads and prepares it locally
+data/*
+!data/README.md
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+build/
+dist/
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Submission archive
+*.zip
+*.rar
