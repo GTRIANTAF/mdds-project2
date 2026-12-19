@@ -29,15 +29,18 @@ The `-e` install makes the packages in `src/` importable everywhere
 
 ## Data
 
-1. Download `train.csv` into `data/` (see [data/README.md](data/README.md)).
-2. Clean it once:
+1. Download the dataset from Kaggle: accept the competition rules, then **Download All**
+   on the Data tab. Full steps in [data/README.md](data/README.md).
+2. Extract and clean it once:
 
    ```bash
-   python -m common.prepare_data
+   python -m common.prepare_data --zip path/to/nyc-taxi-trip-duration.zip
    ```
 
-   This writes `data/trips_clean.parquet` and `data/cleaning_report.json`, and prints how
-   many rows each cleaning rule removed. The rules are listed in `src/common/data.py`.
+   This copies `train.csv` into `data/`, writes `data/trips_clean.parquet` and
+   `data/cleaning_report.json`, and prints how many rows each cleaning rule removed. The
+   rules are listed in `src/common/data.py`. **Check the table:** 1,458,644 raw rows and
+   1,457,690 after cleaning, or you are not on the same data as the rest of the team.
 3. In your code:
 
    ```python

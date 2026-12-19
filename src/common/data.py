@@ -29,7 +29,11 @@ Columns added for the other tasks:
   line, not the driven distance
 """
 
+import io
 import json
+import shutil
+import warnings
+import zipfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -99,6 +103,28 @@ class CleaningReport:
 
     def save(self, path: Path) -> None:
         Path(path).write_text(json.dumps(asdict(self), indent=2), encoding="utf-8")
+
+
+def extract_train_csv(zip_path, out_path=config.RAW_CSV) -> Path:
+    """Copy train.csv out of a Kaggle download into ``out_path``.
+
+    Accepts the whole-competition download (``nyc-taxi-trip-duration.zip``,
+    which holds train.zip, test.zip and sample_submission.zip) or
+    ``train.zip`` on its own. Only train.csv is read; nothing else is unpacked.
+    """
+    archive = zipfile.ZipFile(zip_path)
+    names = archive.namelist()
+    if "train.zip" in names:  # whole-competition download: one zip per file
+        archive = zipfile.ZipFile(io.BytesIO(archive.read("train.zip")))
+        names = archive.namelist()
+    matches = [n for n in names if n.rsplit("/", 1)[-1] == "train.csv"]
+    if len(matches) != 1:
+        raise ValueError(f"expected one train.csv in {zip_path}, found {names}")
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    with archive.open(matches[0]) as src, out_path.open("wb") as dst:
+        shutil.copyfileobj(src, dst, 1 << 20)
+    return out_path
 
 
 def load_raw(path=config.RAW_CSV, nrows: int | None = None) -> pd.DataFrame:
@@ -206,7 +232,15 @@ def prepare(
     nrows: int | None = None,
 ) -> CleaningReport:
     """Read train.csv, clean it, write the parquet file and the JSON report."""
-    cleaned, report = clean(load_raw(raw_path, nrows=nrows))
+    raw = load_raw(raw_path, nrows=nrows)
+    if nrows is None and len(raw) != config.EXPECTED_RAW_ROWS:
+        warnings.warn(
+            f"{raw_path} has {len(raw):,} trips, but Kaggle's train.csv has "
+            f"{config.EXPECTED_RAW_ROWS:,}. Re-download it (see data/README.md); "
+            "otherwise your results will not match the team's.",
+            stacklevel=2,
+        )
+    cleaned, report = clean(raw)
     Path(out_path).parent.mkdir(parents=True, exist_ok=True)
     cleaned.to_parquet(out_path, index=False)
     report.save(report_path)

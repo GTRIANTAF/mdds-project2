@@ -23,3 +23,7 @@ Thumbs.db
 # Submission archive
 *.zip
 *.rar
+
+# Output of bench/bench_example.py (a demo, not a result)
+bench/results/example.csv
+report/figures/example.png

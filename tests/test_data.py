@@ -1,9 +1,12 @@
+import io
+import zipfile
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from common import config
-from common.data import CLEAN_COLUMNS, clean, load_trips
+from common.data import CLEAN_COLUMNS, clean, extract_train_csv, load_trips, prepare
 from common.geo import haversine_km
 
 
@@ -90,3 +93,42 @@ def test_load_trips_samples_are_nested_and_seeded(tmp_path, raw_rows):
     assert len(load_trips(path=path)) == 1000
     with pytest.raises(ValueError):
         load_trips(1001, path=path)
+
+
+def _zip_bytes(files: dict) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as z:
+        for name, data in files.items():
+            z.writestr(name, data)
+    return buf.getvalue()
+
+
+@pytest.mark.parametrize("nested", [True, False])
+def test_extract_train_csv_from_kaggle_zip(tmp_path, raw_rows, nested):
+    csv_bytes = raw_rows(5).to_csv(index=False).encode()
+    train_zip = _zip_bytes({"train.csv": csv_bytes})
+    if nested:  # "Download All": a zip of zips
+        archive = _zip_bytes({"train.zip": train_zip, "test.zip": _zip_bytes({"test.csv": b"x"})})
+    else:  # train.zip on its own
+        archive = train_zip
+    zip_path = tmp_path / "download.zip"
+    zip_path.write_bytes(archive)
+
+    out = extract_train_csv(zip_path, tmp_path / "data" / "train.csv")
+    assert out.read_bytes() == csv_bytes
+    assert sorted(p.name for p in out.parent.iterdir()) == ["train.csv"]
+
+
+def test_extract_rejects_zip_without_train_csv(tmp_path):
+    zip_path = tmp_path / "wrong.zip"
+    zip_path.write_bytes(_zip_bytes({"test.csv": b"x"}))
+    with pytest.raises(ValueError):
+        extract_train_csv(zip_path, tmp_path / "train.csv")
+
+
+def test_prepare_warns_when_row_count_is_not_kaggles(tmp_path, raw_rows):
+    raw = tmp_path / "train.csv"
+    raw_rows(20).to_csv(raw, index=False)
+    with pytest.warns(UserWarning, match="1,458,644"):
+        report = prepare(raw, tmp_path / "c.parquet", tmp_path / "r.json")
+    assert report.rows_clean == 20

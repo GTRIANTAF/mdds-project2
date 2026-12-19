@@ -12,6 +12,8 @@ DATA_DIR = REPO_ROOT / "data"
 RAW_CSV = DATA_DIR / "train.csv"
 CLEAN_PARQUET = DATA_DIR / "trips_clean.parquet"
 CLEANING_REPORT_JSON = DATA_DIR / "cleaning_report.json"
+# Kaggle's train.csv has exactly this many trips; prepare_data warns otherwise.
+EXPECTED_RAW_ROWS = 1_458_644
 RESULTS_DIR = REPO_ROOT / "bench" / "results"
 FIGURES_DIR = REPO_ROOT / "report" / "figures"
 
