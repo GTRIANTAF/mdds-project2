@@ -1,17 +1,9 @@
 import math
 
-import numpy as np
 import pytest
 
 from common.data import clean
 from intervals.interval_tree import IntervalTree
-
-
-def _random_intervals(n, seed=0, span=1_000, max_len=120):
-    """Integer intervals with many ties, like trips sharing a pickup or dropoff second."""
-    rng = np.random.default_rng(seed)
-    lo = rng.integers(0, span, n)
-    return lo, lo + rng.integers(0, max_len, n)
 
 
 def test_empty_tree():
@@ -30,23 +22,23 @@ def test_single_interval():
 
 
 @pytest.mark.parametrize("n", [2, 3, 7, 8, 100, 1_000, 4_097])
-def test_build_is_valid_and_minimal_height(n):
-    lo, hi = _random_intervals(n, seed=n)
+def test_build_is_valid_and_minimal_height(n, random_intervals):
+    lo, hi = random_intervals(n, seed=n)
     tree = IntervalTree.build(lo, hi)
     tree.validate()
     assert len(tree) == n
     assert tree.height == math.ceil(math.log2(n + 1))  # as low as any binary tree with n nodes
 
 
-def test_items_in_key_order_and_nothing_lost():
-    lo, hi = _random_intervals(2_000, seed=3, span=50)  # ~40 trips per pickup value: many equal lo
+def test_items_in_key_order_and_nothing_lost(random_intervals):
+    lo, hi = random_intervals(2_000, seed=3, span=50)  # ~40 trips per pickup value: many equal lo
     tree = IntervalTree.build(lo, hi)
     expected = sorted(zip(lo.tolist(), hi.tolist(), range(len(lo)), strict=True), key=lambda t: (t[0], t[2]))
     assert tree.items() == expected
 
 
-def test_root_max_hi_is_the_latest_dropoff():
-    lo, hi = _random_intervals(500, seed=4)
+def test_root_max_hi_is_the_latest_dropoff(random_intervals):
+    lo, hi = random_intervals(500, seed=4)
     assert IntervalTree.build(lo, hi).root.max_hi == hi.max()
 
 
@@ -71,8 +63,8 @@ def test_on_cleaned_rows(raw_rows):
     assert tree.root.max_hi == hi.max()
 
 
-def test_validate_catches_broken_invariants():
-    lo, hi = _random_intervals(50, seed=5)
+def test_validate_catches_broken_invariants(random_intervals):
+    lo, hi = random_intervals(50, seed=5)
     tree = IntervalTree.build(lo, hi)
     tree.root.left.max_hi -= 1_000
     with pytest.raises(AssertionError, match="max_hi"):

@@ -37,3 +37,15 @@ def raw_rows():
         )
 
     return make
+
+
+@pytest.fixture
+def random_intervals():
+    """Build ``n`` integer intervals ``(lo, hi)`` with many ties, like trips sharing a pickup or dropoff second."""
+
+    def make(n: int, seed: int = 0, span: int = 1_000, max_len: int = 120) -> tuple[np.ndarray, np.ndarray]:
+        rng = np.random.default_rng(seed)
+        lo = rng.integers(0, span, n)
+        return lo, lo + rng.integers(0, max_len, n)
+
+    return make

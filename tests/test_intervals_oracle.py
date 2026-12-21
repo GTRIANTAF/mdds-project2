@@ -17,13 +17,6 @@ LO = np.array([0, 5, 10, 30, 5, 12])
 HI = np.array([10, 15, 20, 40, 15, 12])
 
 
-def _random_intervals(n, seed=0, span=1_000, max_len=120):
-    """Integer intervals with many ties, like trips sharing a pickup or dropoff second."""
-    rng = np.random.default_rng(seed)
-    lo = rng.integers(0, span, n)
-    return lo, lo + rng.integers(0, max_len, n)
-
-
 @pytest.mark.parametrize(
     ("qlo", "qhi", "expected"),
     [
@@ -67,17 +60,17 @@ def test_max_concurrency_hand_checked(wlo, whi, expected):
 
 
 @pytest.mark.parametrize("seed", range(5))
-def test_max_concurrency_matches_naive(seed):
-    lo, hi = _random_intervals(400, seed)
+def test_max_concurrency_matches_naive(seed, random_intervals):
+    lo, hi = random_intervals(400, seed)
     rng = np.random.default_rng(100 + seed)
     for _ in range(30):
         a, b = sorted(rng.integers(-50, 1_200, 2))
         assert max_concurrency(lo, hi, a, b) == max_concurrency_naive(lo, hi, a, b)
 
 
-def test_overlap_equals_union_of_stabs():
+def test_overlap_equals_union_of_stabs(random_intervals):
     """An interval overlaps [qlo, qhi] exactly when it is active at some integer t in the window."""
-    lo, hi = _random_intervals(300, seed=7)
+    lo, hi = random_intervals(300, seed=7)
     for qlo, qhi in [(0, 0), (100, 160), (500, 900), (990, 1_200)]:
         stabbed = set()
         for t in range(qlo, qhi + 1):

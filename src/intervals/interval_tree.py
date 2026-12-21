@@ -4,7 +4,13 @@ Layout
 * A balanced binary search tree (AVL) with one node per trip, ordered by the key ``(lo, row_id)``.
   The row id breaks ties: many trips share a pickup second, and delete must find one exact trip.
 * Each node also keeps ``max_hi``, the largest ``hi`` in its subtree. An overlap query skips a
-  subtree whose ``max_hi`` is below the window start, which gives O(log n + k) queries.
+  subtree whose ``max_hi`` is below the window start. Finding one overlapping trip is O(log n);
+  reporting all k of them is O(min(n, k log n)) in the worst case (CLRS exercise 14.3-4), not
+  O(log n + k): trips with lo inside the window are contiguous in key order, but trips that
+  started earlier and are still running are scattered among short ones, and each can cost its
+  own root-to-node path. (O(log n + k) is the bound of the centered interval tree.) On the real
+  data a query visits 1.1-4x (log2 n + k) nodes; long trips (``duration_outlier``) raise
+  ``max_hi`` in many subtrees and account for most of the gap.
 * AVL balance (subtree heights differ by at most 1) keeps the height below 1.44 log2(n + 2), so
   insert and delete stay O(log n) on any insertion order, e.g. trips arriving sorted by time.
 

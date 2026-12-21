@@ -20,9 +20,6 @@ import time
 
 import numpy as np
 
-# rows per chunk in max_concurrency, so the candidate x interval matrix stays ~64 MB of bools
-_CHUNK_CELLS = 64_000_000
-
 
 def as_intervals(lo, hi) -> tuple[np.ndarray, np.ndarray]:
     """int64 copies of ``lo`` and ``hi``; checks they have the same length and ``lo <= hi``."""
@@ -74,8 +71,12 @@ def max_concurrency(lo, hi, wlo, whi) -> int:
 
     The count of active trips only goes up at a pickup time ``lo``; between two pickups it can
     only stay the same or go down. So its maximum over the window is reached at ``wlo`` itself
-    or at a pickup inside the window, and it is enough to stab at those candidates.
-    Cost: O(n * c) for c candidates.
+    or at a pickup inside the window, and it is enough to count at those candidates.
+
+    Active trips at ``t`` = (trips with ``lo <= t``) - (trips with ``hi < t``): every trip that
+    ended before ``t`` also started before it. With ``lo`` and ``hi`` sorted once, both counts are
+    binary searches. Cost: O((n + c) log n) time, O(n) extra memory, for c candidates.
+    :func:`max_concurrency_naive` checks it in the tests.
     """
     if wlo > whi:
         raise ValueError("the window needs wlo <= whi")
@@ -83,13 +84,9 @@ def max_concurrency(lo, hi, wlo, whi) -> int:
     if len(lo) == 0:
         return 0
     candidates = np.unique(np.concatenate([[wlo], lo[(wlo <= lo) & (lo <= whi)]]))
-    step = max(1, _CHUNK_CELLS // len(lo))
-    best = 0
-    for start in range(0, len(candidates), step):
-        c = candidates[start : start + step]
-        counts = ((lo[:, None] <= c) & (c <= hi[:, None])).sum(axis=0)
-        best = max(best, int(counts.max()))
-    return best
+    started = np.searchsorted(np.sort(lo), candidates, side="right")  # lo <= t
+    ended = np.searchsorted(np.sort(hi), candidates, side="left")  # hi < t
+    return int((started - ended).max())
 
 
 def max_concurrency_naive(lo, hi, wlo, whi) -> int:
