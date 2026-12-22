@@ -53,6 +53,46 @@ def _update(node: Node) -> None:
     node.max_hi = m
 
 
+def _rotate_right(node: Node) -> Node:
+    """Lift the left child above ``node``; returns the new subtree root. In-order sequence unchanged."""
+    top = node.left
+    node.left, top.right = top.right, node
+    _update(node)  # node is now below top: update it first
+    _update(top)
+    return top
+
+
+def _rotate_left(node: Node) -> Node:
+    top = node.right
+    node.right, top.left = top.left, node
+    _update(node)
+    _update(top)
+    return top
+
+
+def _rebalance(node: Node) -> Node:
+    """Restore ``height``, ``max_hi`` and AVL balance at ``node`` after one insert or delete below it."""
+    _update(node)
+    balance = _height(node.left) - _height(node.right)
+    if balance > 1:
+        if _height(node.left.left) < _height(node.left.right):  # left-right case: double rotation
+            node.left = _rotate_left(node.left)
+        return _rotate_right(node)
+    if balance < -1:
+        if _height(node.right.right) < _height(node.right.left):  # right-left case
+            node.right = _rotate_right(node.right)
+        return _rotate_left(node)
+    return node
+
+
+def _pop_min(node: Node) -> tuple[Node, Node | None]:
+    """Detach the smallest-key node: (that node, the rebalanced rest of the subtree)."""
+    if node.left is None:
+        return node, node.right
+    smallest, node.left = _pop_min(node.left)
+    return smallest, _rebalance(node)
+
+
 class IntervalTree:
     def __init__(self):
         self.root: Node | None = None
@@ -97,6 +137,91 @@ class IntervalTree:
         tree.root = make(0, len(los))
         tree.size = len(los)
         return tree
+
+    # ------------------------------------------------------------ insert / delete / update
+    def insert(self, lo: int, hi: int, row_id: int) -> None:
+        """Add one trip in O(log n). ValueError if ``lo > hi`` or the key ``(lo, row_id)`` is already there."""
+        lo, hi, row_id = int(lo), int(hi), int(row_id)
+        if lo > hi:
+            raise ValueError("every interval needs lo <= hi")
+        self.root = self._insert(self.root, lo, hi, row_id)
+        self.size += 1
+
+    def _insert(self, node: Node | None, lo: int, hi: int, rid: int) -> Node:
+        if node is None:
+            return Node(lo, hi, rid)
+        if lo < node.lo or (lo == node.lo and rid < node.rid):
+            node.left = self._insert(node.left, lo, hi, rid)
+        elif lo == node.lo and rid == node.rid:
+            raise ValueError(f"trip {rid} with pickup {lo} is already in the tree")
+        else:
+            node.right = self._insert(node.right, lo, hi, rid)
+        return _rebalance(node)
+
+    def delete(self, lo: int, hi: int, row_id: int) -> None:
+        """Remove one trip in O(log n). KeyError, and no change, if exactly this trip is not in the tree."""
+        self.root = self._delete(self.root, int(lo), int(hi), int(row_id))
+        self.size -= 1
+
+    def _delete(self, node: Node | None, lo: int, hi: int, rid: int) -> Node | None:
+        if node is None:
+            raise KeyError((lo, hi, rid))
+        if lo < node.lo or (lo == node.lo and rid < node.rid):
+            node.left = self._delete(node.left, lo, hi, rid)
+            return _rebalance(node)
+        if lo != node.lo or rid != node.rid:
+            node.right = self._delete(node.right, lo, hi, rid)
+            return _rebalance(node)
+        if hi != node.hi:
+            raise KeyError((lo, hi, rid))
+        if node.left is None:
+            return node.right
+        if node.right is None:
+            return node.left
+        # two children: the next trip in key order takes this node's place
+        successor, rest = _pop_min(node.right)
+        successor.left, successor.right = node.left, rest
+        return _rebalance(successor)
+
+    def update(self, lo: int, hi: int, row_id: int, new_lo: int, new_hi: int) -> None:
+        """Change a trip's times: delete + insert, O(log n). Nothing changes if either step is impossible."""
+        if new_lo > new_hi:
+            raise ValueError("every interval needs lo <= hi")
+        self.delete(lo, hi, row_id)
+        try:
+            self.insert(new_lo, new_hi, row_id)
+        except ValueError:  # another entry already has the key (new_lo, row_id): put the old trip back
+            self.insert(lo, hi, row_id)
+            raise
+
+    # ------------------------------------------------------------ overlap query
+    def overlap_count(self, qlo: int, qhi: int) -> int:
+        """Number of trips overlapping the closed window ``[qlo, qhi]``; same walk as the report."""
+        return len(self.overlap_report(qlo, qhi))
+
+    def overlap_report(self, qlo: int, qhi: int) -> list[int]:
+        """Row ids (in no particular order) of the trips with ``lo <= qhi`` and ``qlo <= hi``.
+
+        A stabbing query at ``t`` is ``overlap_report(t, t)``. Two rules prune the walk:
+        a subtree with ``max_hi < qlo`` ended before the window; and when a node has ``lo > qhi``,
+        so does its whole right subtree, which starts after the window.
+        """
+        if qlo > qhi:
+            raise ValueError("the window needs qlo <= qhi")
+        out = []
+        stack = [self.root] if self.root is not None and self.root.max_hi >= qlo else []
+        while stack:
+            node = stack.pop()  # node.max_hi >= qlo
+            left = node.left
+            if left is not None and left.max_hi >= qlo:
+                stack.append(left)
+            if node.lo <= qhi:
+                if node.hi >= qlo:
+                    out.append(node.rid)
+                right = node.right
+                if right is not None and right.max_hi >= qlo:
+                    stack.append(right)
+        return out
 
     # ------------------------------------------------------------ inspection
     def items(self) -> list[tuple[int, int, int]]:
