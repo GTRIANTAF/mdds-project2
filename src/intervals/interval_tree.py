@@ -16,7 +16,8 @@ Layout
 
 Build sorts the trips by key and makes the middle trip the root, recursively: O(n log n) for the
 sort, O(n) for the tree, and the tree is as low as a binary tree can be (height ceil(log2(n + 1))).
-Space is O(n): one node per trip.
+Space is O(n): one node per trip, plus ``row_ids``, the set of row ids in the tree. The set is not part of
+the structure: it only makes ``insert`` refuse a trip that is already there (~64 MB on all trips).
 """
 
 import numpy as np
@@ -97,6 +98,7 @@ class IntervalTree:
     def __init__(self):
         self.root: Node | None = None
         self.size = 0
+        self.row_ids: set[int] = set()  # a row id is in the tree at most once
 
     def __len__(self) -> int:
         return self.size
@@ -116,12 +118,13 @@ class IntervalTree:
             raise ValueError("lo, hi and row_ids must be 1-D arrays of the same length")
         if (lo > hi).any():
             raise ValueError("every interval needs lo <= hi")
-        if len(np.unique(rid)) != len(rid):
-            raise ValueError("row ids must be unique")
 
         order = np.lexsort((rid, lo))  # by lo, then row id
         # Python ints: reading numpy scalars node by node is several times slower
         los, his, rids = lo[order].tolist(), hi[order].tolist(), rid[order].tolist()
+        row_ids = set(rids)
+        if len(row_ids) != len(rids):
+            raise ValueError("row ids must be unique")
 
         def make(a: int, b: int) -> Node | None:  # balanced subtree of the sorted trips a..b-1
             if a >= b:
@@ -136,15 +139,19 @@ class IntervalTree:
         tree = cls()
         tree.root = make(0, len(los))
         tree.size = len(los)
+        tree.row_ids = row_ids
         return tree
 
     # ------------------------------------------------------------ insert / delete / update
     def insert(self, lo: int, hi: int, row_id: int) -> None:
-        """Add one trip in O(log n). ValueError if ``lo > hi`` or the key ``(lo, row_id)`` is already there."""
+        """Add one trip in O(log n). ValueError if ``lo > hi`` or ``row_id`` is already in the tree."""
         lo, hi, row_id = int(lo), int(hi), int(row_id)
         if lo > hi:
             raise ValueError("every interval needs lo <= hi")
+        if row_id in self.row_ids:
+            raise ValueError(f"trip {row_id} is already in the tree")
         self.root = self._insert(self.root, lo, hi, row_id)
+        self.row_ids.add(row_id)
         self.size += 1
 
     def _insert(self, node: Node | None, lo: int, hi: int, rid: int) -> Node:
@@ -152,8 +159,6 @@ class IntervalTree:
             return Node(lo, hi, rid)
         if lo < node.lo or (lo == node.lo and rid < node.rid):
             node.left = self._insert(node.left, lo, hi, rid)
-        elif lo == node.lo and rid == node.rid:
-            raise ValueError(f"trip {rid} with pickup {lo} is already in the tree")
         else:
             node.right = self._insert(node.right, lo, hi, rid)
         return _rebalance(node)
@@ -161,6 +166,7 @@ class IntervalTree:
     def delete(self, lo: int, hi: int, row_id: int) -> None:
         """Remove one trip in O(log n). KeyError, and no change, if exactly this trip is not in the tree."""
         self.root = self._delete(self.root, int(lo), int(hi), int(row_id))
+        self.row_ids.remove(int(row_id))
         self.size -= 1
 
     def _delete(self, node: Node | None, lo: int, hi: int, rid: int) -> Node | None:
@@ -188,11 +194,7 @@ class IntervalTree:
         if new_lo > new_hi:
             raise ValueError("every interval needs lo <= hi")
         self.delete(lo, hi, row_id)
-        try:
-            self.insert(new_lo, new_hi, row_id)
-        except ValueError:  # another entry already has the key (new_lo, row_id): put the old trip back
-            self.insert(lo, hi, row_id)
-            raise
+        self.insert(new_lo, new_hi, row_id)  # cannot fail: the id was just removed
 
     # ------------------------------------------------------------ overlap query
     def overlap_count(self, qlo: int, qhi: int) -> int:
@@ -240,7 +242,7 @@ class IntervalTree:
         """Check every invariant; raises AssertionError with the first one broken.
 
         Keys strictly increasing in order, ``lo <= hi``, heights exact, AVL balance, ``max_hi``
-        exact, node count == ``len(self)``. O(n); for tests, not for timed runs.
+        exact, node count == ``len(self)``, ``row_ids`` == the ids in the nodes. O(n); for tests, not for timed runs.
         """
 
         def check(node: Node | None, key_lo, key_hi) -> tuple[int, int, int]:
@@ -260,3 +262,5 @@ class IntervalTree:
 
         _, _, count = check(self.root, None, None)
         assert count == self.size, f"{count} nodes but size {self.size}"
+        assert len(self.row_ids) == count, "row_ids does not match the nodes"
+        assert self.row_ids == {rid for _, _, rid in self.items()}, "row_ids does not match the nodes"

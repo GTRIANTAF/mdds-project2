@@ -91,8 +91,9 @@ def test_insert_gives_same_trips_as_build(random_intervals):
 def test_bad_insert_changes_nothing():
     tree = IntervalTree.build(LO, HI)
     before = tree.items()
-    with pytest.raises(ValueError, match="already"):
-        tree.insert(5, 99, 1)
+    for lo, hi in [(5, 15), (5, 99), (7, 15)]:  # same trip, other dropoff, other pickup
+        with pytest.raises(ValueError, match="already"):
+            tree.insert(lo, hi, 1)
     with pytest.raises(ValueError, match="lo <= hi"):
         tree.insert(5, 4, 50)
     assert tree.items() == before
@@ -137,16 +138,21 @@ def test_update_moves_a_trip():
 
 def test_impossible_update_changes_nothing():
     tree = IntervalTree.build(LO, HI)
-    tree.insert(50, 60, 3)  # row 3 twice, with different pickups
     before = tree.items()
     with pytest.raises(KeyError):
         tree.update(1, 2, 3, 4, 5)
     with pytest.raises(ValueError, match="lo <= hi"):
         tree.update(30, 40, 3, 9, 8)
-    with pytest.raises(ValueError, match="already"):
-        tree.update(30, 40, 3, 50, 70)
     assert tree.items() == before
     tree.validate()
+
+
+def test_deleted_row_id_can_be_inserted_again():
+    tree = IntervalTree.build(LO, HI)
+    tree.delete(30, 40, 3)
+    tree.insert(50, 60, 3)
+    tree.validate()
+    assert tree.overlap_report(35, 55) == [3]
 
 
 @pytest.mark.parametrize("seed", range(3))
