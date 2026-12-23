@@ -10,9 +10,21 @@ Layout
 Insert = ChooseLeaf (least volume enlargement) + quadratic split + adjust the MBRs on
 the way back up. Raw degrees and seconds are fine: rescaling an axis multiplies every
 volume by the same constant, so no choice in ChooseLeaf or the split changes.
+
+Delete = FindLeaf (follow every child whose box contains the point, match the row id)
++ CondenseTree: walking back up, a node left with fewer than m entries is cut out and
+its entries are inserted again at their own level; the other boxes on the path shrink
+to fit. A root left with one child is replaced by that child. Update = delete + insert.
+
+Bulk load = STR (Sort-Tile-Recursive, Leutenegger et al. 1997): sort by longitude into
+S slabs, each slab by latitude into S runs, each run by time, and cut into full nodes
+of M; then the same on the node boxes' centres, one level up, until one node is left.
 """
 
+import math
 from collections.abc import Iterable
+
+import numpy as np
 
 Box = tuple[float, float, float, float, float, float]
 
@@ -83,24 +95,28 @@ class RTree3D:
     # ------------------------------------------------------------ insert
     def insert(self, point, row_id: int) -> None:
         """Add one trip: ``point`` = (lon, lat, pickup_ts), ``row_id`` identifies it."""
-        sibling = self._insert(self.root, point_box(point), row_id)
+        self._insert_entry(point_box(point), row_id, level=0)
+        self.size += 1
+
+    def _insert_entry(self, box: Box, item, level: int) -> None:
+        """Put one entry into a node ``level`` levels above the leaves (0 = a leaf entry)."""
+        sibling = self._insert(self.root, box, item, self.height - 1 - level)
         if sibling is not None:  # the root split: grow the tree by one level
             new_root = Node(leaf=False)
             new_root.boxes = [mbr(self.root.boxes), mbr(sibling.boxes)]
             new_root.children = [self.root, sibling]
             self.root = new_root
             self.height += 1
-        self.size += 1
 
-    def _insert(self, node: Node, box: Box, item) -> Node | None:
-        """Insert below ``node``; returns the new sibling if ``node`` split, else None."""
-        if node.leaf:
+    def _insert(self, node: Node, box: Box, item, steps: int) -> Node | None:
+        """Insert ``steps`` levels below ``node``; returns the new sibling if ``node`` split, else None."""
+        if steps == 0:
             node.boxes.append(box)
             node.children.append(item)
         else:
             i = self._choose_subtree(node, box)
             child = node.children[i]
-            sibling = self._insert(child, box, item)
+            sibling = self._insert(child, box, item, steps - 1)
             if sibling is None:
                 node.boxes[i] = union(node.boxes[i], box)  # AdjustTree: grow the parent's box
             else:
@@ -162,6 +178,109 @@ class RTree3D:
         node.children = [children[i] for i in g1]
         return sibling
 
+    # ------------------------------------------------------------ delete / update
+    def delete(self, point, row_id: int) -> None:
+        """Remove the trip ``row_id`` stored at ``point``. KeyError, and no change, if it is not there."""
+        box = point_box(point)
+        path: list[tuple[Node, int]] = []  # (internal node, index of the child taken), root first
+        found = self._find_leaf(self.root, box, row_id, path)
+        if found is None:
+            raise KeyError((tuple(box[:3]), row_id))
+        leaf, j = found
+        del leaf.boxes[j], leaf.children[j]
+        self._condense(leaf, path)
+        self.size -= 1
+
+    def _find_leaf(self, node: Node, box: Box, row_id, path: list) -> tuple[Node, int] | None:
+        """Depth-first search for the leaf entry (box, row_id); fills ``path`` on success."""
+        if node.leaf:
+            for j, rid in enumerate(node.children):
+                if rid == row_id and node.boxes[j] == box:
+                    return node, j
+            return None
+        for i, b in enumerate(node.boxes):
+            if contains(b, box):  # boxes overlap, so the point may sit below several children
+                path.append((node, i))
+                found = self._find_leaf(node.children[i], box, row_id, path)
+                if found is not None:
+                    return found
+                path.pop()
+        return None
+
+    def _condense(self, node: Node, path: list[tuple[Node, int]]) -> None:
+        """Guttman's CondenseTree, from the leaf that lost an entry up to the root."""
+        orphans: list[tuple[int, Node]] = []  # (level of the cut-out node, the node)
+        level = 0
+        for parent, i in reversed(path):
+            if len(node.boxes) < self.m:  # underflow: cut the node out, keep its entries for later
+                del parent.boxes[i], parent.children[i]
+                orphans.append((level, node))
+            else:  # the node lost an entry somewhere below: shrink its box to fit exactly
+                parent.boxes[i] = mbr(node.boxes)
+            node, level = parent, level + 1
+        # Put the orphans' entries back at their own level: leaf entries into leaves, subtrees
+        # one level up, so every leaf stays at the same depth. Done before shortening the root,
+        # so a node at each orphan's level still exists.
+        for level, orphan in orphans:
+            for b, child in zip(orphan.boxes, orphan.children, strict=True):
+                self._insert_entry(b, child, level)
+        while not self.root.leaf and len(self.root.children) == 1:  # a root with one child is useless
+            self.root = self.root.children[0]
+            self.height -= 1
+
+    def update(self, point, row_id: int, new_point) -> None:
+        """Move a trip to ``new_point``: delete + insert. KeyError, and no change, if it is not there."""
+        self.delete(point, row_id)
+        self.insert(new_point, row_id)
+
+    # ------------------------------------------------------------ STR bulk load
+    @classmethod
+    def bulk_load(
+        cls, points, row_ids=None, max_entries: int = 32, min_entries: int | None = None, fill: float = 1.0
+    ) -> "RTree3D":
+        """Tree of ``points`` (shape (n, 3)) packed with STR; trip ``i`` gets ``row_ids[i]`` (default ``i``).
+
+        With ``fill=1`` nodes are full (M entries) except at the end of each level, so the tree is
+        as low as it can be: ceil(n / M) leaves and height ceil(log_M n). Cost: O(n log n) for the
+        sorts. Full nodes make the first inserts afterwards split at every level; ``fill`` < 1
+        (e.g. 0.7) packs ``fill * M`` entries per node and leaves room for them.
+        """
+        if not 0 < fill <= 1:
+            raise ValueError("fill must be in (0, 1]")
+        pts = np.asarray(points, dtype=np.float64)
+        if pts.ndim != 2 or pts.shape[1] != 3:
+            raise ValueError(f"points must have shape (n, 3), got {pts.shape}")
+        ids = list(range(len(pts))) if row_ids is None else list(row_ids)
+        if len(ids) != len(pts):
+            raise ValueError("row_ids must have one id per point")
+        tree = cls(max_entries, min_entries)
+        if len(pts) == 0:
+            return tree
+        cap = max(tree.m, min(tree.M, int(fill * tree.M)))  # entries per packed node
+
+        # leaf level: entries are the points themselves
+        boxes = [(x, y, t, x, y, t) for x, y, t in pts.tolist()]
+        items: list = ids
+        centres = pts
+        leaf, height = True, 1
+        while True:
+            groups = _str_groups(centres, cap, tree.m, tree.M)
+            nodes = []
+            for g in groups:
+                node = Node(leaf)
+                node.boxes = [boxes[k] for k in g]
+                node.children = [items[k] for k in g]
+                nodes.append(node)
+            if len(nodes) == 1:
+                break
+            boxes = [mbr(n.boxes) for n in nodes]
+            items = nodes
+            b = np.array(boxes)
+            centres = (b[:, :3] + b[:, 3:]) / 2
+            leaf, height = False, height + 1
+        tree.root, tree.height, tree.size = nodes[0], height, len(pts)
+        return tree
+
     # ------------------------------------------------------------ range queries
     def range_count(self, lo, hi) -> int:
         """Trips with lo <= (lon, lat, ts) <= hi on every axis."""
@@ -211,6 +330,55 @@ class RTree3D:
             assert b == mbr(child.boxes), "parent box is not the exact MBR of its child"
             total += self._validate(child, depth + 1, leaf_depths, is_root=False)
         return total
+
+
+def _icbrt_ceil(n: int) -> int:
+    """Smallest s with s**3 >= n (exact; a float cube root can be off by one)."""
+    s = max(1, round(n ** (1 / 3)))
+    while s**3 < n:
+        s += 1
+    while s > 1 and (s - 1) ** 3 >= n:
+        s -= 1
+    return s
+
+
+def _isqrt_ceil(n: int) -> int:
+    s = math.isqrt(n)
+    return s if s * s >= n else s + 1
+
+
+def _str_groups(centres: np.ndarray, M: int, m: int, max_entries: int | None = None) -> list[list[int]]:
+    """STR: the indices of ``centres`` (shape (k, 3)) cut into groups of ``M`` (the packing size), one per node.
+
+    Slabs and runs hold a whole number of full groups, so only the very last group can be short.
+    If it has fewer than m entries it joins the group before it when the two fit in one node
+    (``max_entries``, default M); otherwise the two share their entries evenly, and as they hold
+    more than max_entries >= 2m entries, both halves get at least m.
+    """
+    max_entries = M if max_entries is None else max_entries
+    k = len(centres)
+    pages = -(-k // M)  # nodes needed at this level
+    slabs = _icbrt_ceil(pages)
+    slab_size = -(-pages // slabs) * M  # entries per slab, a multiple of M
+    order: list[int] = []
+    by_x = np.argsort(centres[:, 0], kind="stable")
+    for s in range(0, k, slab_size):
+        slab = by_x[s : s + slab_size]
+        slab = slab[np.argsort(centres[slab, 1], kind="stable")]
+        slab_pages = -(-len(slab) // M)
+        run_size = -(-slab_pages // _isqrt_ceil(slab_pages)) * M
+        for r in range(0, len(slab), run_size):
+            run = slab[r : r + run_size]
+            order.extend(run[np.argsort(centres[run, 2], kind="stable")].tolist())
+    groups = [order[i : i + M] for i in range(0, k, M)]
+    if len(groups) > 1 and len(groups[-1]) < m:
+        both = groups[-2] + groups[-1]
+        if len(both) <= max_entries:
+            groups[-2:] = [both]
+        else:
+            half = len(both) // 2
+            groups[-2:] = [both[:half], both[half:]]
+    return groups
 
 
 def _pick_seeds(boxes: list[Box]) -> tuple[int, int]:
