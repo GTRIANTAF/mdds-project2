@@ -7,22 +7,6 @@ from rtree3d.oracle import range_report
 from rtree3d.rtree import RTree3D, _str_groups
 
 
-def _points(n, seed=0, ties=False):
-    """lon/lat/time spread like Manhattan taxi pickups; ties=True snaps to a coarse grid."""
-    rng = np.random.default_rng(seed)
-    pts = np.column_stack([rng.normal(-73.98, 0.03, n), rng.normal(40.75, 0.03, n), rng.uniform(1.45e9, 1.4657e9, n)])
-    if ties:  # many exact duplicates and shared coordinates, like the real data
-        pts = np.column_stack([np.round(pts[:, 0], 2), np.round(pts[:, 1], 2), np.round(pts[:, 2], -6)])
-    return pts
-
-
-def _build(points, M=8):
-    tree = RTree3D(max_entries=M)
-    for i, p in enumerate(points):
-        tree.insert(p, i)
-    return tree
-
-
 def _boxes(points, q, seed=1):
     rng = np.random.default_rng(seed)
     lo_all, hi_all = points.min(axis=0), points.max(axis=0)
@@ -48,9 +32,9 @@ def _all_entries(tree):
 
 # ---------------------------------------------------------------- delete
 @pytest.mark.parametrize("ties", [False, True])
-def test_delete_half_keeps_invariants_and_answers(ties):
-    pts = _points(600, seed=2, ties=ties)
-    tree = _build(pts, M=4)  # small nodes: many underflows, orphans at every level
+def test_delete_half_keeps_invariants_and_answers(ties, trip_points, insert_built):
+    pts = trip_points(600, seed=2, ties=ties)
+    tree = insert_built(pts, M=4)  # small nodes: many underflows, orphans at every level
     trips = dict(enumerate(pts.tolist()))
     for i in np.random.default_rng(0).permutation(600)[:300].tolist():
         tree.delete(trips.pop(i), i)
@@ -59,9 +43,9 @@ def test_delete_half_keeps_invariants_and_answers(ties):
     _assert_matches(tree, trips, q=40)
 
 
-def test_delete_everything_leaves_an_empty_leaf_root():
-    pts = _points(500, seed=4, ties=True)
-    tree = _build(pts, M=5)
+def test_delete_everything_leaves_an_empty_leaf_root(trip_points, insert_built):
+    pts = trip_points(500, seed=4, ties=True)
+    tree = insert_built(pts, M=5)
     for i in np.random.default_rng(1).permutation(500).tolist():
         tree.delete(pts[i], i)
         tree.validate()
@@ -70,9 +54,9 @@ def test_delete_everything_leaves_an_empty_leaf_root():
     assert tree.range_report(pts[0], pts[0]) == [0]
 
 
-def test_tree_gets_lower_when_it_shrinks():
-    pts = _points(400, seed=5)
-    tree = _build(pts, M=4)
+def test_tree_gets_lower_when_it_shrinks(trip_points, insert_built):
+    pts = trip_points(400, seed=5)
+    tree = insert_built(pts, M=4)
     tall = tree.height
     for i in range(390):
         tree.delete(pts[i], i)
@@ -97,10 +81,10 @@ def test_delete_picks_the_exact_duplicate():
         ("known row id, wrong point", (-70.0, 40.0, 1.46e9), 3),
     ],
 )
-def test_delete_missing_changes_nothing(missing):
+def test_delete_missing_changes_nothing(missing, trip_points, insert_built):
     _, point, row_id = missing
-    pts = _points(200, seed=6)
-    tree = _build(pts, M=4)
+    pts = trip_points(200, seed=6)
+    tree = insert_built(pts, M=4)
     before = (_all_entries(tree), tree.height, len(tree))
     with pytest.raises(KeyError):
         tree.delete(pts[3] if point is None else point, row_id)
@@ -114,9 +98,9 @@ def test_delete_from_empty_tree():
 
 
 # ---------------------------------------------------------------- update
-def test_update_moves_a_trip():
-    pts = _points(300, seed=7)
-    tree = _build(pts, M=6)
+def test_update_moves_a_trip(trip_points, insert_built):
+    pts = trip_points(300, seed=7)
+    tree = insert_built(pts, M=6)
     new = (-73.5, 41.0, 1.47e9)  # outside every other trip
     tree.update(pts[10], 10, new)
     tree.validate()
@@ -125,9 +109,9 @@ def test_update_moves_a_trip():
     assert 10 not in tree.range_report(pts[10], pts[10])
 
 
-def test_update_of_missing_trip_changes_nothing():
-    pts = _points(100, seed=8)
-    tree = _build(pts, M=4)
+def test_update_of_missing_trip_changes_nothing(trip_points, insert_built):
+    pts = trip_points(100, seed=8)
+    tree = insert_built(pts, M=4)
     before = _all_entries(tree)
     with pytest.raises(KeyError):
         tree.update(pts[5], 6, (0, 0, 0))  # trip 6 is not at trip 5's point
@@ -136,13 +120,13 @@ def test_update_of_missing_trip_changes_nothing():
 
 @pytest.mark.parametrize("seed", range(3))
 @pytest.mark.parametrize("start", ["insert", "str"])
-def test_random_mix_of_operations(seed, start):
+def test_random_mix_of_operations(seed, start, trip_points, insert_built):
     """Insert, delete and update in random order; invariants and answers checked all along."""
     rng = np.random.default_rng(seed)
-    pool = _points(1_500, seed=seed, ties=seed == 1)
+    pool = trip_points(1_500, seed=seed, ties=seed == 1)
     trips = {i: pool[i].tolist() for i in range(300)}
     pts = np.array([trips[i] for i in range(300)])
-    tree = _build(pts, M=5) if start == "insert" else RTree3D.bulk_load(pts, max_entries=5)
+    tree = insert_built(pts, M=5) if start == "insert" else RTree3D.bulk_load(pts, max_entries=5)
     next_id = 300
     for step in range(900):
         op = rng.integers(3)
@@ -169,8 +153,8 @@ def test_random_mix_of_operations(seed, start):
 # ---------------------------------------------------------------- STR bulk load
 @pytest.mark.parametrize("M", [4, 8, 32])
 @pytest.mark.parametrize("n", [0, 1, 3, 4, 5, 9, 31, 32, 33, 100, 1_000, 3_001])
-def test_bulk_load_is_valid_and_packed(M, n):
-    pts = _points(n, seed=n)
+def test_bulk_load_is_valid_and_packed(M, n, trip_points):
+    pts = trip_points(n, seed=n)
     tree = RTree3D.bulk_load(pts, max_entries=M)
     tree.validate()
     assert len(tree) == n
@@ -189,14 +173,14 @@ def test_bulk_load_is_valid_and_packed(M, n):
 
 @pytest.mark.parametrize("M", [4, 8, 32])
 @pytest.mark.parametrize("ties", [False, True])
-def test_bulk_load_matches_oracle(M, ties):
-    pts = _points(3_000, seed=M, ties=ties)
+def test_bulk_load_matches_oracle(M, ties, trip_points):
+    pts = trip_points(3_000, seed=M, ties=ties)
     tree = RTree3D.bulk_load(pts, max_entries=M)
     _assert_matches(tree, dict(enumerate(pts.tolist())), q=60)
 
 
-def test_bulk_load_custom_row_ids_and_then_changes():
-    pts = _points(500, seed=9)
+def test_bulk_load_custom_row_ids_and_then_changes(trip_points):
+    pts = trip_points(500, seed=9)
     ids = list(range(1000, 1500))
     tree = RTree3D.bulk_load(pts, row_ids=ids, max_entries=8)
     trips = dict(zip(ids, pts.tolist(), strict=True))
@@ -223,15 +207,15 @@ def test_str_groups_tail_is_never_too_small():
 
 
 @pytest.mark.parametrize("fill", [0.4, 0.7, 0.9])
-def test_bulk_load_with_room_to_grow(fill):
-    pts = _points(2_000, seed=10, ties=True)
+def test_bulk_load_with_room_to_grow(fill, trip_points):
+    pts = trip_points(2_000, seed=10, ties=True)
     tree = RTree3D.bulk_load(pts, max_entries=16, fill=fill)
     tree.validate()
     trips = dict(enumerate(pts.tolist()))
     _assert_matches(tree, trips, q=30)
     full = RTree3D.bulk_load(pts, max_entries=16)
     assert tree.height >= full.height
-    extra = _points(300, seed=11)
+    extra = trip_points(300, seed=11)
     for k, p in enumerate(extra.tolist()):
         tree.insert(p, 10_000 + k)
         trips[10_000 + k] = p
@@ -246,3 +230,73 @@ def test_bulk_load_bad_input():
         RTree3D.bulk_load(np.zeros((5, 2)))
     with pytest.raises(ValueError, match="one id per point"):
         RTree3D.bulk_load(np.zeros((5, 3)), row_ids=[1, 2])
+
+
+# ---------------------------------------------------------------- bad points and repeated row ids
+@pytest.mark.parametrize(
+    "bad", [(-73.5, 41.0), (-73.5, 41.0, 1.47e9, 0.0), (np.nan, 41.0, 1.47e9), (-73.5, np.inf, 1.47e9)]
+)
+def test_update_to_a_bad_point_changes_nothing(bad, trip_points, insert_built):
+    pts = trip_points(200, seed=12)
+    tree = insert_built(pts, M=4)
+    before = (_all_entries(tree), tree.height, len(tree))
+    with pytest.raises(ValueError, match="3 finite coordinates"):
+        tree.update(pts[10], 10, bad)
+    assert (_all_entries(tree), tree.height, len(tree)) == before
+    assert tree.range_report(pts[10], pts[10]) == [10]  # the trip is still where it was
+    tree.validate()
+
+
+@pytest.mark.parametrize("bad", [(1.0, 2.0), (np.nan, 0.0, 0.0), (0.0, 0.0, -np.inf)])
+def test_insert_rejects_a_bad_point(bad):
+    tree = RTree3D(max_entries=4)
+    tree.insert((0.0, 0.0, 0.0), 0)
+    with pytest.raises(ValueError, match="3 finite coordinates"):
+        tree.insert(bad, 1)
+    assert len(tree) == 1 and tree.row_ids == {0}
+    tree.validate()
+
+
+@pytest.mark.parametrize("start", ["insert", "str"])
+def test_a_row_id_can_be_in_the_tree_only_once(start, trip_points, insert_built):
+    pts = trip_points(300, seed=13)
+    tree = insert_built(pts, M=5) if start == "insert" else RTree3D.bulk_load(pts, max_entries=5)
+    before = (_all_entries(tree), len(tree))
+    with pytest.raises(ValueError, match="already in the tree"):
+        tree.insert((-73.5, 41.0, 1.47e9), 42)  # a different point does not make it a new trip
+    with pytest.raises(ValueError, match="already in the tree"):
+        tree.insert(pts[42], np.int64(42))  # numpy ids are the same ids
+    assert (_all_entries(tree), len(tree)) == before
+    tree.delete(pts[42], 42)  # once it is gone, the id is free again
+    tree.insert((-73.5, 41.0, 1.47e9), 42)
+    tree.validate()
+    assert tree.range_report((-73.5, 41.0, 1.47e9), (-73.5, 41.0, 1.47e9)) == [42]
+
+
+def test_bulk_load_rejects_repeated_ids_and_bad_coordinates():
+    pts = np.zeros((4, 3))
+    with pytest.raises(ValueError, match="unique"):
+        RTree3D.bulk_load(pts, row_ids=[1, 2, 2, 3])
+    with pytest.raises(ValueError, match="one id per point"):
+        RTree3D.bulk_load(pts, row_ids=[[1, 2], [3, 4]])
+    for bad in (np.nan, np.inf):
+        p = pts.copy()
+        p[2, 1] = bad
+        with pytest.raises(ValueError, match="finite"):
+            RTree3D.bulk_load(p)
+
+
+def test_bulk_load_stores_python_ints(trip_points):
+    pts = trip_points(100, seed=14)
+    tree = RTree3D.bulk_load(pts, row_ids=np.arange(500, 600, dtype=np.int32), max_entries=8)
+    ids = tree.range_report((-np.inf,) * 3, (np.inf,) * 3)
+    assert sorted(ids) == list(range(500, 600))
+    assert all(type(i) is int for i in ids)
+    tree.validate()
+
+
+def test_validate_catches_row_ids_out_of_step(trip_points, insert_built):
+    tree = insert_built(trip_points(50, seed=15), M=4)
+    tree.row_ids.add(999)
+    with pytest.raises(AssertionError, match="row_ids"):
+        tree.validate()

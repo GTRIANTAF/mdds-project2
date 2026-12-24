@@ -6,6 +6,8 @@ Layout
 * A node holds two parallel lists: ``boxes[i]`` is the MBR of ``children[i]``.
   In a leaf, ``children[i]`` is the trip's row id; otherwise it is a child Node.
 * Capacity: at most ``M`` entries per node, at least ``m`` (except the root).
+* ``row_ids`` is the set of row ids in the tree. It is not part of the structure: it only lets
+  ``insert`` and ``bulk_load`` refuse a trip that is already there (~64 MB on all trips).
 
 Insert = ChooseLeaf (least volume enlargement) + quadratic split + adjust the MBRs on
 the way back up. Raw degrees and seconds are fine: rescaling an axis multiplies every
@@ -31,8 +33,11 @@ Box = tuple[float, float, float, float, float, float]
 
 # ---------------------------------------------------------------- box helpers
 def point_box(p) -> Box:
-    x, y, t = (float(v) for v in p)
-    return (x, y, t, x, y, t)  # the tuple reuses the same 3 float objects
+    """Zero-size box at ``p`` = (lon, lat, pickup_ts). ValueError unless 3 finite coordinates."""
+    c = tuple(float(v) for v in p)
+    if len(c) != 3 or not (math.isfinite(c[0]) and math.isfinite(c[1]) and math.isfinite(c[2])):
+        raise ValueError(f"a point needs 3 finite coordinates (lon, lat, pickup_ts), got {c}")
+    return c + c  # the tuple reuses the same 3 float objects
 
 
 def union(a: Box, b: Box) -> Box:
@@ -88,14 +93,23 @@ class RTree3D:
         self.root = Node(leaf=True)
         self.size = 0
         self.height = 1  # levels, leaves included
+        self.row_ids: set[int] = set()  # a row id is in the tree at most once
 
     def __len__(self) -> int:
         return self.size
 
     # ------------------------------------------------------------ insert
     def insert(self, point, row_id: int) -> None:
-        """Add one trip: ``point`` = (lon, lat, pickup_ts), ``row_id`` identifies it."""
-        self._insert_entry(point_box(point), row_id, level=0)
+        """Add one trip: ``point`` = (lon, lat, pickup_ts), ``row_id`` identifies it.
+
+        ValueError, and no change, if the point is not 3 finite coordinates or ``row_id`` is
+        already in the tree.
+        """
+        box, row_id = point_box(point), int(row_id)
+        if row_id in self.row_ids:
+            raise ValueError(f"trip {row_id} is already in the tree")
+        self._insert_entry(box, row_id, level=0)
+        self.row_ids.add(row_id)
         self.size += 1
 
     def _insert_entry(self, box: Box, item, level: int) -> None:
@@ -181,14 +195,15 @@ class RTree3D:
     # ------------------------------------------------------------ delete / update
     def delete(self, point, row_id: int) -> None:
         """Remove the trip ``row_id`` stored at ``point``. KeyError, and no change, if it is not there."""
-        box = point_box(point)
+        box, row_id = point_box(point), int(row_id)
         path: list[tuple[Node, int]] = []  # (internal node, index of the child taken), root first
-        found = self._find_leaf(self.root, box, row_id, path)
+        found = self._find_leaf(self.root, box, row_id, path) if row_id in self.row_ids else None
         if found is None:
             raise KeyError((tuple(box[:3]), row_id))
         leaf, j = found
         del leaf.boxes[j], leaf.children[j]
         self._condense(leaf, path)
+        self.row_ids.remove(row_id)
         self.size -= 1
 
     def _find_leaf(self, node: Node, box: Box, row_id, path: list) -> tuple[Node, int] | None:
@@ -229,9 +244,14 @@ class RTree3D:
             self.height -= 1
 
     def update(self, point, row_id: int, new_point) -> None:
-        """Move a trip to ``new_point``: delete + insert. KeyError, and no change, if it is not there."""
+        """Move a trip to ``new_point``: delete + insert.
+
+        No change on error: KeyError if the trip is not there, ValueError if ``new_point`` is not
+        3 finite coordinates (checked before the delete).
+        """
+        point_box(new_point)
         self.delete(point, row_id)
-        self.insert(new_point, row_id)
+        self.insert(new_point, row_id)  # cannot fail: the point is valid and the id was just removed
 
     # ------------------------------------------------------------ STR bulk load
     @classmethod
@@ -244,16 +264,24 @@ class RTree3D:
         as low as it can be: ceil(n / M) leaves and height ceil(log_M n). Cost: O(n log n) for the
         sorts. Full nodes make the first inserts afterwards split at every level; ``fill`` < 1
         (e.g. 0.7) packs ``fill * M`` entries per node and leaves room for them.
+        ValueError if a coordinate is NaN or infinite or a row id is repeated.
         """
         if not 0 < fill <= 1:
             raise ValueError("fill must be in (0, 1]")
         pts = np.asarray(points, dtype=np.float64)
         if pts.ndim != 2 or pts.shape[1] != 3:
             raise ValueError(f"points must have shape (n, 3), got {pts.shape}")
-        ids = list(range(len(pts))) if row_ids is None else list(row_ids)
-        if len(ids) != len(pts):
+        if not np.isfinite(pts).all():
+            raise ValueError("every coordinate must be finite (no NaN or inf)")
+        rid = np.arange(len(pts)) if row_ids is None else np.asarray(row_ids)
+        if rid.ndim != 1 or len(rid) != len(pts):
             raise ValueError("row_ids must have one id per point")
+        ids = rid.astype(np.int64).tolist()  # Python ints, like the ids insert stores
+        id_set = set(ids)
+        if len(id_set) != len(ids):
+            raise ValueError("row ids must be unique")
         tree = cls(max_entries, min_entries)
+        tree.row_ids = id_set
         if len(pts) == 0:
             return tree
         cap = max(tree.m, min(tree.M, int(fill * tree.M)))  # entries per packed node
@@ -309,12 +337,14 @@ class RTree3D:
     # ------------------------------------------------------------ checks
     def validate(self) -> None:
         """Assert the R-tree invariants; tests call this after every batch of changes."""
-        leaf_depths = set()
-        count = self._validate(self.root, 1, leaf_depths, is_root=True)
+        leaf_depths: set[int] = set()
+        ids: list[int] = []
+        count = self._validate(self.root, 1, leaf_depths, ids, is_root=True)
         assert leaf_depths <= {self.height}, f"leaves at depths {leaf_depths}, height {self.height}"
         assert count == self.size, f"tree holds {count} entries, size says {self.size}"
+        assert len(self.row_ids) == count and set(ids) == self.row_ids, "row_ids does not match the leaves"
 
-    def _validate(self, node: Node, depth: int, leaf_depths: set, is_root: bool) -> int:
+    def _validate(self, node: Node, depth: int, leaf_depths: set, ids: list, is_root: bool) -> int:
         n = len(node.boxes)
         assert n == len(node.children)
         assert n <= self.M, f"node with {n} > M entries"
@@ -324,11 +354,12 @@ class RTree3D:
             assert n >= 2, "internal root needs at least 2 children"
         if node.leaf:
             leaf_depths.add(depth)
+            ids.extend(node.children)
             return n
         total = 0
         for b, child in zip(node.boxes, node.children, strict=True):
             assert b == mbr(child.boxes), "parent box is not the exact MBR of its child"
-            total += self._validate(child, depth + 1, leaf_depths, is_root=False)
+            total += self._validate(child, depth + 1, leaf_depths, ids, is_root=False)
         return total
 
 

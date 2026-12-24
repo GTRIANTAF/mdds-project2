@@ -5,22 +5,6 @@ from rtree3d.oracle import range_count, range_report
 from rtree3d.rtree import RTree3D, contains, intersects, mbr, point_box, union, volume
 
 
-def _points(n, seed=0, ties=False):
-    """lon/lat/time spread like Manhattan taxi pickups; ties=True snaps to a coarse grid."""
-    rng = np.random.default_rng(seed)
-    pts = np.column_stack([rng.normal(-73.98, 0.03, n), rng.normal(40.75, 0.03, n), rng.uniform(1.45e9, 1.4657e9, n)])
-    if ties:  # many exact duplicates and shared coordinates, like the real data
-        pts = np.column_stack([np.round(pts[:, 0], 2), np.round(pts[:, 1], 2), np.round(pts[:, 2], -6)])
-    return pts
-
-
-def _build(points, M=8):
-    tree = RTree3D(max_entries=M)
-    for i, p in enumerate(points):
-        tree.insert(p, i)
-    return tree
-
-
 def _random_boxes(points, q, seed=1):
     rng = np.random.default_rng(seed)
     lo_all, hi_all = points.min(axis=0), points.max(axis=0)
@@ -49,9 +33,9 @@ def test_empty_tree():
 
 @pytest.mark.parametrize("M", [4, 8, 32])
 @pytest.mark.parametrize("ties", [False, True])
-def test_queries_match_oracle(M, ties):
-    pts = _points(3000, seed=M, ties=ties)
-    tree = _build(pts, M)
+def test_queries_match_oracle(M, ties, trip_points, insert_built):
+    pts = trip_points(3000, seed=M, ties=ties)
+    tree = insert_built(pts, M)
     tree.validate()
     assert len(tree) == 3000
     for lo, hi in _random_boxes(pts, 60):
@@ -59,16 +43,16 @@ def test_queries_match_oracle(M, ties):
         assert sorted(tree.range_report(lo, hi)) == range_report(pts, lo, hi).tolist()
 
 
-def test_whole_space_and_exact_point():
-    pts = _points(500, ties=True)
-    tree = _build(pts, M=4)
+def test_whole_space_and_exact_point(trip_points, insert_built):
+    pts = trip_points(500, ties=True)
+    tree = insert_built(pts, M=4)
     assert tree.range_count(pts.min(axis=0), pts.max(axis=0)) == 500
     p = pts[17]  # a degenerate box finds every trip at exactly that point
     assert sorted(tree.range_report(p, p)) == range_report(pts, p, p).tolist()
 
 
-def test_invariants_hold_after_every_insert():
-    pts = _points(400, seed=3, ties=True)
+def test_invariants_hold_after_every_insert(trip_points):
+    pts = trip_points(400, seed=3, ties=True)
     tree = RTree3D(max_entries=4)
     for i, p in enumerate(pts):
         tree.insert(p, i)
@@ -76,9 +60,9 @@ def test_invariants_hold_after_every_insert():
     assert tree.height >= 4  # 400 points with M=4 need several levels
 
 
-def test_split_respects_min_fill():
+def test_split_respects_min_fill(trip_points):
     tree = RTree3D(max_entries=6)  # m = 2
-    for i, p in enumerate(_points(7, seed=5)):  # the 7th insert splits the root leaf
+    for i, p in enumerate(trip_points(7, seed=5)):  # the 7th insert splits the root leaf
         tree.insert(p, i)
     assert tree.height == 2
     assert sorted(len(c.boxes) for c in tree.root.children) >= [2, 2]
