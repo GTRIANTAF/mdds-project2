@@ -191,3 +191,56 @@ def test_cached_keys_are_dropped_when_the_sweep_moves():
     assert st.above(1) == 0
     st.sweep_to((F(5, 2), F(5, 2)))  # a point on 0: the keys must be those of x = 5/2
     assert st.containing() == [0] and st.below_point() == 1 and st.above_point() == 2
+
+
+# ---------------------------------------------------------------- integer comparisons agree with Fractions
+def _fraction_key(seg, p, i, right_of_p):
+    """The order of rule R2 written with Fractions, as the status did before it switched to integers."""
+    (sx, sy), (ex, ey) = sorted([(F(seg[0]), F(seg[1])), (F(seg[2]), F(seg[3]))])
+    vertical = sx == ex
+    y = p[1] if vertical else sy + (p[0] - sx) * (ey - sy) / (ex - sx)
+    right = right_of_p if y == p[1] else y < p[1]
+    if vertical:
+        side = (1, 0) if right else (-1, 0)
+    else:
+        slope = (ey - sy) / (ex - sx)
+        side = (0, slope) if right else (0, -slope)
+    return y, side, i
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_integer_comparison_matches_fractions(seed):
+    rng = np.random.default_rng(seed)
+    segs = rng.integers(-4, 5, size=(25, 4)).tolist()  # small grid: many equal y, slopes, verticals, collinear
+    segs = [s for s in segs if (s[0], s[1]) != (s[2], s[3])]
+    st = Status(segs)
+    points = [(F(int(a)), F(int(b))) for a, b in rng.integers(-4, 5, size=(15, 2))]
+    for s in segs[:8]:  # points on segments, at fractional x
+        x0, y0, x1, y1 = s
+        t = F(int(rng.integers(0, 7)), 6)
+        points.append((x0 + t * (x1 - x0), y0 + t * (y1 - y0)))
+    checked = 0
+    for p in sorted(points):
+        st._p = None  # compare at any point, in any order (only the comparison is tested here)
+        st.sweep_to(p)
+        across = [i for i, s in enumerate(segs) if min(s[0], s[2]) <= p[0] <= max(s[0], s[2])]
+        for i in across:
+            n, d = st._y(i)
+            assert d > 0  # the comparison a/b < c/d <=> a*d < c*b needs positive denominators
+            for j in across:
+                for right in (True, False):
+                    ki, kj = _fraction_key(segs[i], p, i, right), _fraction_key(segs[j], p, j, right)
+                    expected = (ki > kj) - (ki < kj)
+                    assert st._cmp(i, j, right) == expected, (segs[i], segs[j], p, right)
+                    checked += 1
+    assert checked > 1000
+
+
+def test_denominators_stay_positive_for_any_direction_and_fractional_points():
+    segs = [(5, 1, 0, 3), (0, 3, 5, 1), (2, 9, 2, -4), (-7, -7, 3, 5)]  # right to left, left to right, vertical
+    st = Status(segs)
+    st.sweep_to((F(-7, 3), F(-11, 7)))
+    assert st._y(3)[1] > 0
+    st.sweep_to((F(13, 9), F(-5, 2)))
+    for i in range(3):
+        assert st._y(i)[1] > 0

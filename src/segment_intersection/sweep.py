@@ -11,7 +11,8 @@ The rules are those of report section 8.2, and each step below names its rule.
 * R5: a pair is reported once, at its first common point. Two segments that are not collinear have one common point.
   Two collinear segments that overlap have many; both are among the segments at p whenever p is on their common
   piece, so they are reported only where one of them starts, which is the first point of that piece.
-* R6: all coordinates and comparisons are exact (``fractions.Fraction``); input is integer millimetres.
+* R6: all coordinates and comparisons are exact, never float: ``Fraction`` for points, integer pairs (numerator,
+  positive denominator) compared by cross-multiplication in the status; input is integer millimetres.
 
 Pairs are ``(i, j)`` with row ids i < j, exactly the set ``oracle.intersecting_pairs`` returns.
 

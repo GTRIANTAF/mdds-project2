@@ -58,9 +58,13 @@ piece. Their first common point in (x, y) order is the start of the one that sta
 U(p) ∪ L(p) ∪ C(p) there, and that is the only event where the pair is reported. A pair is (i, j) with row ids
 i < j, as in the oracle, and the sweep must return exactly the oracle's set of pairs, not only the same count.
 
-**R6. Exact fractions, never floats.** Input coordinates are integers. Crossing points and the y of a segment on the
-sweep line are `fractions.Fraction`, and so are the event keys. Integer endpoints are Fractions with denominator 1,
-so a crossing at an endpoint is the same key as that endpoint, and the same event. Floats are never used: every
+**R6. Exact fractions, as `Fraction` or as pairs of integers (numerator, denominator), never floats.** Input
+coordinates are integers. Crossing points and event keys are `fractions.Fraction`; integer endpoints are Fractions
+with denominator 1, so a crossing at an endpoint is the same key as that endpoint, and the same event. In the status,
+where most of the time goes, the y of a segment on the sweep line is a pair of integers (numerator, denominator) with
+a **positive** denominator, and two fractions are compared by cross-multiplication: a/b < c/d exactly when
+a·d < c·b, which holds only because b, d > 0. Python integers never round or overflow, so this is as exact as
+`Fraction`, without its cost of creating an object and reducing by the gcd on every operation. Floats are never used: every
 crossing point in the samples of 1k–5k trips lies off the millimetre grid (table below), and rounding can put
 events in the wrong order and segments in the wrong place in the status.
 
