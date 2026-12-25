@@ -84,6 +84,9 @@ meeting point, which the script computes only up to 5k trips.
 
 Cases 2, 4, 5 and 6 do not occur in the samples up to 20k trips. Case 8 was counted only up to 5k trips, where it does
 not occur either; the 10k and 20k samples were not checked for it. All of them can occur on a 0.6 mm coordinate grid,
-so the rules above handle them. The oracle is already tested on hand-drawn inputs for cases 1–6
-(`tests/test_segment_intersection_oracle.py`); **the tests of the sweep itself are not written yet**: each case will
-get hand-drawn inputs and a comparison with the oracle. Case 10 is a property of the algorithm, not of the data.
+so the rules above handle them. The oracle is tested on hand-drawn inputs for cases 1–6
+(`tests/test_segment_intersection_oracle.py`). The sweep (`tests/test_segment_intersection_sweep.py`) must return
+exactly the oracle's set of pairs on a hand-drawn picture for each case (including 2, 4, 5, 6 and 8, which the samples
+do not contain) and on random segments with endpoints on very small grids, where all these cases occur many times. On
+the real samples of 1k, 2k and 5k trips it returns the same pairs as the oracle. Case 10 is a property of the
+algorithm, not of the data.
