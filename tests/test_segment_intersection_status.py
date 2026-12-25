@@ -176,3 +176,18 @@ def test_random_inserts_and_removes_keep_the_tree_sorted_and_balanced(seed):
     rest = list(st)
     for a, b in zip(rest, rest[1:], strict=False):
         assert st.above(a) == b and st.below(b) == a
+
+
+def test_cached_keys_are_dropped_when_the_sweep_moves():
+    """Keys depend on p: after sweep_to, nothing computed at the old point may be used."""
+    st = Status([(0, 0, 4, 4), (0, 4, 4, 0), (0, 5, 4, 5)])  # 0 and 1 cross at (2, 2); 2 stays above both
+    _event(st, (0, 0), insert=[0])
+    _event(st, (0, 4), insert=[1])
+    _event(st, (0, 5), insert=[2])
+    assert st.above(0) == 1  # at x = 0: 0 below 1 below 2
+    st.sweep_to((2, 2))
+    assert st.containing() == [0, 1] and st.below_point() is None and st.above_point() == 2
+    _event(st, (2, 2), remove=[0, 1], insert=[1, 0])
+    assert st.above(1) == 0
+    st.sweep_to((F(5, 2), F(5, 2)))  # a point on 0: the keys must be those of x = 5/2
+    assert st.containing() == [0] and st.below_point() == 1 and st.above_point() == 2

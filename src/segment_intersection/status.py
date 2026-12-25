@@ -101,6 +101,10 @@ class Status:
         self._root: _Node | None = None
         self._ids: set[int] = set()
         self._p: Point | None = None
+        # Per-event caches: an event walks the tree about seven times and meets the same segments near the root each
+        # time, so each y and key is computed once per event. They depend only on p, so sweep_to empties them.
+        self._y_cache: dict[int, Fraction] = {}
+        self._key_cache: dict[tuple[int, bool], tuple] = {}
 
     # ------------------------------------------------------------ the sweep position
     def sweep_to(self, point) -> None:
@@ -109,13 +113,21 @@ class Status:
         if self._p is not None and point < self._p:
             raise ValueError(f"the sweep cannot move back from {self._p} to {point}")
         self._p = point
+        self._y_cache.clear()
+        self._key_cache.clear()
 
     def _y(self, i: int) -> Fraction:
-        s = self._segs[i]
-        return self._p[1] if s.vertical else s.y_at(self._p[0])
+        y = self._y_cache.get(i)
+        if y is None:
+            s = self._segs[i]
+            y = self._y_cache[i] = self._p[1] if s.vertical else s.y_at(self._p[0])
+        return y
 
     def _key(self, i: int, right_of_p: bool) -> tuple:
         """Sort key of segment ``i`` at the current point p (see the module docstring)."""
+        key = self._key_cache.get((i, right_of_p))
+        if key is not None:
+            return key
         s = self._segs[i]
         y = self._y(i)
         right = right_of_p if y == self._p[1] else y < self._p[1]
@@ -123,7 +135,8 @@ class Status:
             side = (1, 0) if right else (-1, 0)
         else:
             side = (0, s.slope) if right else (0, -s.slope)
-        return y, side, i
+        key = self._key_cache[i, right_of_p] = (y, side, i)
+        return key
 
     # ------------------------------------------------------------ changes
     def insert(self, i: int) -> None:
