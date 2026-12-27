@@ -32,6 +32,14 @@ OPS = 1_000
 STR, INS = PALETTE[0], PALETTE[1]
 
 
+def leaves_touched(k, M: int = 32):
+    """Leaves a query box with k trips meets when leaves are cubes of M trips: (side + 1)^3, side = (k / M)^(1/3).
+
+    The usual R-tree cost model for evenly spread points; a query's time should grow like it.
+    """
+    return (np.cbrt(np.asarray(k, dtype=float) / M) + 1) ** 3
+
+
 def build_by_insert(points, M: int = 32) -> RTree3D:
     tree = RTree3D(max_entries=M)
     for i, p in enumerate(points.tolist()):
@@ -185,15 +193,26 @@ def plots(df, suffix: str = "") -> None:
 
     counts = tree[tree.operation == "count_str"].copy()
     counts["selectivity"] = counts.parameter.str.extract(r"sel=([^;]+)")[0]
-    plot_scaling(
-        counts, series="selectivity", title="Range count on the STR tree, per selectivity",
-        ylabel="time per query (s)", out=f"rtree3d_query_n{suffix}.png",
+    labels = counts.selectivity.unique()
+    ax = plot_scaling(
+        counts, series="selectivity", colors=dict(zip(labels, PALETTE, strict=False)),
+        theory={s: ("leaves touched", lambda n, k: leaves_touched(k)) for s in labels},
+        title="Range count on the STR tree, per selectivity",
+        ylabel="time per query (s)", ax=_axes(),
     )  # fmt: skip
+    handles, texts = ax.get_legend_handles_labels()
+    solid = [i for i, t in enumerate(texts) if ":" not in t]
+    model = texts.index(f"{labels[0]}: c·leaves touched")
+    ax.legend(
+        [handles[i] for i in [*solid, model]], [*(texts[i] for i in solid), "dashed: c·leaves touched"], fontsize=8
+    )
+    ax.figure.savefig(config.FIGURES_DIR / f"rtree3d_query_n{suffix}.png")
 
     n = df.n[df.operation == "count_str"].max()
     at_n = pick(df[df.n == n], "count_str", "count_insert", "count_scan")
     plot_scaling(
-        at_n, x="output_size", colors=colors, ylabel="time per query (s)", xlabel="trips found per query, k",
+        at_n, x="output_size", colors=colors, theory={"STR tree": ("leaves touched", lambda k: leaves_touched(k))},
+        ylabel="time per query (s)", xlabel="trips found per query, k",
         title=f"Range count vs output size, n = {n:,}", out=f"rtree3d_query_k{suffix}.png",
     )  # fmt: skip
     log_n = ("log n", THEORY["log n"])
