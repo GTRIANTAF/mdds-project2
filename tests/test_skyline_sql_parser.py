@@ -1,0 +1,246 @@
+import re
+import sqlite3
+
+import numpy as np
+import pytest
+
+from skyline.sql_parser import Dimension, SkylineSyntaxError, parse
+
+BASE = "SELECT id, trip_duration, distance_km FROM trips"
+
+
+def dims(q):
+    return [(d.name, d.sense) for d in q.skyline.dimensions]
+
+
+# ---------------------------------------------------------------- the clause
+def test_basic_min_max():
+    q = parse(f"{BASE} SKYLINE OF trip_duration MIN, distance_km MAX")
+    assert q.base_sql == BASE
+    assert q.tail_sql == ""
+    assert not q.skyline.distinct
+    assert dims(q) == [("trip_duration", "min"), ("distance_km", "max")]
+    assert q.skyline.senses == ["min", "max"]
+    assert q.skyline.diff == ()
+
+
+def test_keywords_are_case_insensitive():
+    q = parse(f"{BASE} skyline of distinct trip_duration min, distance_km Max")
+    assert q.skyline.distinct
+    assert dims(q) == [("trip_duration", "min"), ("distance_km", "max")]
+
+
+def test_diff_dimensions():
+    q = parse(f"{BASE} SKYLINE OF vendor_id DIFF, trip_duration MIN, passenger_count DIFF, distance_km MAX")
+    assert [d.name for d in q.skyline.compared] == ["trip_duration", "distance_km"]
+    assert [d.name for d in q.skyline.diff] == ["vendor_id", "passenger_count"]
+    assert q.skyline.senses == ["min", "max"]
+
+
+def test_distinct():
+    q = parse(f"{BASE} SKYLINE OF DISTINCT trip_duration MIN, distance_km MAX")
+    assert q.skyline.distinct
+    assert len(q.skyline.dimensions) == 2
+
+
+def test_single_dimension():
+    assert dims(parse(f"{BASE} SKYLINE OF trip_duration MIN")) == [("trip_duration", "min")]
+
+
+def test_quoted_and_qualified_names():
+    q = parse(
+        'SELECT * FROM trips t SKYLINE OF t.trip_duration MIN, "distance km" MAX, '
+        '`a``b` MIN, [vendor id] DIFF, t."x""y" MAX'
+    )
+    assert q.skyline.dimensions == (
+        Dimension("trip_duration", "t.trip_duration", "min"),
+        Dimension("distance km", '"distance km"', "max"),
+        Dimension("a`b", "`a``b`", "min"),
+        Dimension("vendor id", "[vendor id]", "diff"),
+        Dimension('x"y', 't."x""y"', "max"),
+    )
+
+
+# ---------------------------------------------------------------- where the clause sits
+def test_where_group_by_having_stay_in_base():
+    base = (
+        "SELECT vendor_id, AVG(trip_duration) AS d, MAX(distance_km) AS km FROM trips "
+        "WHERE passenger_count > 1 GROUP BY vendor_id HAVING COUNT(*) > 10"
+    )
+    q = parse(f"{base} SKYLINE OF d MIN, km MAX")
+    assert q.base_sql == base
+    assert dims(q) == [("d", "min"), ("km", "max")]
+
+
+def test_order_by_and_limit_go_to_tail():
+    q = parse(f"{BASE} SKYLINE OF trip_duration MIN, distance_km MAX ORDER BY distance_km DESC LIMIT 5;")
+    assert q.base_sql == BASE
+    assert q.tail_sql == "ORDER BY distance_km DESC LIMIT 5"
+    assert parse(f"{BASE} SKYLINE OF trip_duration MIN LIMIT 3").tail_sql == "LIMIT 3"
+
+
+def test_multiline_with_comments():
+    sql = """
+        SELECT id, trip_duration, distance_km  -- P2
+        FROM trips /* cleaned */
+        SKYLINE OF trip_duration MIN,  -- fastest
+                   distance_km MAX     -- longest
+        ORDER BY trip_duration
+    """
+    q = parse(sql)
+    assert dims(q) == [("trip_duration", "min"), ("distance_km", "max")]
+    assert q.tail_sql == "ORDER BY trip_duration"
+
+
+def test_keywords_inside_strings_subqueries_and_names_are_ignored():
+    base = (
+        "SELECT id, 'SKYLINE OF x MIN' AS note, skyline, trip_duration, distance_km FROM trips "
+        "WHERE id IN (SELECT id FROM trips ORDER BY id LIMIT 100) AND note <> 'ORDER BY'"
+    )
+    q = parse(f"{base} SKYLINE OF trip_duration MIN, distance_km MAX")
+    assert q.base_sql == base
+    assert q.tail_sql == ""
+
+
+def test_with_clause():
+    sql = "WITH p2 AS (SELECT trip_duration, distance_km FROM trips) SELECT * FROM p2 SKYLINE OF trip_duration MIN"
+    assert parse(sql).base_sql == sql[: sql.index(" SKYLINE")]
+
+
+def test_plain_sql_has_no_skyline():
+    q = parse("SELECT skyline FROM t ORDER BY skyline;")
+    assert q.skyline is None
+    assert q.base_sql == "SELECT skyline FROM t ORDER BY skyline"
+    assert q.tail_sql == ""
+
+
+# ---------------------------------------------------------------- errors
+@pytest.mark.parametrize(
+    ("sql", "message"),
+    [
+        ("", "empty query"),
+        ("  ;", "empty query"),
+        (f"{BASE} SKYLINE OF", "at least one dimension"),
+        (f"{BASE} SKYLINE OF DISTINCT", "at least one dimension"),
+        (f"{BASE} SKYLINE OF trip_duration", "expected MIN, MAX or DIFF after trip_duration"),
+        (f"{BASE} SKYLINE OF trip_duration LOW", "got 'LOW'"),
+        (f"{BASE} SKYLINE OF trip_duration MIN,", "expected a column name"),
+        (f"{BASE} SKYLINE OF trip_duration MIN distance_km MAX", "expected ','"),
+        (f"{BASE} SKYLINE OF MIN", "expected a column name, got MIN"),
+        (f"{BASE} SKYLINE OF trip_duration + 1 MIN", "expected MIN, MAX or DIFF"),
+        (f"{BASE} SKYLINE OF trip_duration MIN, TRIP_DURATION MAX", "appears twice"),
+        (f"{BASE} SKYLINE OF vendor_id DIFF", "at least one MIN or MAX"),
+        (f"{BASE} SKYLINE OF trip_duration MIN WHERE id > 3", "WHERE must come before SKYLINE OF"),
+        (f"{BASE} SKYLINE OF trip_duration MIN GROUP BY id", "GROUP must come before SKYLINE OF"),
+        (f"{BASE} ORDER BY id SKYLINE OF trip_duration MIN", "SKYLINE OF must come before ORDER"),
+        (f"{BASE} LIMIT 3 SKYLINE OF trip_duration MIN", "SKYLINE OF must come before LIMIT"),
+        (f"{BASE} SKYLINE OF trip_duration MIN UNION SELECT 1", "cannot be combined with UNION"),
+        (f"{BASE} SKYLINE OF a MIN SKYLINE OF b MAX", "only one SKYLINE OF"),
+        ("SELECT * FROM (SELECT * FROM t SKYLINE OF a MIN)", "inside a subquery"),
+        ("SELECT 1 SKYLINE OF a MIN", "after SELECT ... FROM"),
+        ("DELETE FROM t SKYLINE OF a MIN", "needs a SELECT query"),
+        (f"{BASE} SKYLINE OF a MIN; DROP TABLE trips", "only one statement"),
+        (f"{BASE} WHERE note = 'oops SKYLINE OF a MIN", "unterminated"),
+        (f"{BASE} WHERE (id > 3 SKYLINE OF a MIN", "unbalanced '('"),
+        (f"{BASE} WHERE id > 3) SKYLINE OF a MIN", "unbalanced ')'"),
+        (f"{BASE} /* SKYLINE OF a MIN", "unterminated /* comment"),
+    ],
+)
+def test_errors(sql, message):
+    with pytest.raises(SkylineSyntaxError, match=re.escape(message)):
+        parse(sql)
+
+
+def test_error_points_at_the_problem():
+    sql = f"{BASE} SKYLINE OF trip_duration MIN, distance_km BEST"
+    with pytest.raises(SkylineSyntaxError) as err:
+        parse(sql)
+    assert err.value.pos == sql.index("BEST")
+    line, caret = str(err.value).splitlines()[1:]
+    assert caret.index("^") == line.index("BEST")
+
+
+def test_is_a_value_error():
+    with pytest.raises(ValueError):
+        parse("SELECT 1 FROM t SKYLINE OF")
+
+
+# ---------------------------------------------------------------- plain SQL, hints, compound queries
+@pytest.mark.parametrize(
+    "sql",
+    ["CREATE TABLE trips (id, trip_duration)", "PRAGMA table_info(trips)", "INSERT INTO t VALUES (1, 'SKYLINE')"],
+)
+def test_plain_statements_of_any_kind_pass_through(sql):
+    q = parse(sql + ";")
+    assert q.skyline is None
+    assert q.base_sql == sql
+
+
+def test_asc_desc_gets_a_hint():
+    with pytest.raises(SkylineSyntaxError, match="not ASC / DESC"):
+        parse(f"{BASE} SKYLINE OF trip_duration ASC, distance_km DESC")
+
+
+def test_caret_lines_up_after_tabs():
+    sql = "SELECT *\n\tFROM t\tSKYLINE OF a BEST"
+    with pytest.raises(SkylineSyntaxError) as err:
+        parse(sql)
+    line, caret = str(err.value).splitlines()[1:]
+    assert caret.expandtabs(8).index("^") == line.expandtabs(8).index("BEST")
+
+
+def test_skyline_after_a_compound_select_covers_the_whole_result():
+    base = "SELECT a, b FROM t UNION ALL SELECT a, b FROM s"
+    q = parse(f"{base} SKYLINE OF a MIN, b MAX ORDER BY a")
+    assert q.base_sql == base
+    assert q.tail_sql == "ORDER BY a"
+
+
+# ---------------------------------------------------------------- writing the query back
+def test_quoted_names_work_in_sqlite():
+    q = parse('SELECT 1 AS "x""y", 2 AS [a b], 3 AS c FROM (SELECT 1) SKYLINE OF "x""y" MIN, [a b] MAX, c DIFF')
+    outer = f"SELECT {', '.join(d.quoted for d in q.skyline.dimensions)} FROM ({q.base_sql})"
+    assert sqlite3.connect(":memory:").execute(outer).fetchall() == [(1, 2, 3)]
+
+
+def test_to_sql():
+    q = parse(f'{BASE}\n  skyline of distinct t.trip_duration min,\n "distance km" Max -- x\n order by 1 limit 2;')
+    assert q.to_sql() == f'{BASE} SKYLINE OF DISTINCT t.trip_duration MIN, "distance km" MAX order by 1 limit 2'
+    assert parse(q.to_sql()) == q
+    assert parse("SELECT 1").to_sql() == "SELECT 1"
+
+
+NAMES = ["trip_duration", "distance_km", "vendor_id", "skyline_size", '"distance km"', "`a``b`", "[c d]", 't."x""y"']
+
+
+def _random_query(rng):
+    """A random valid query and what parse() should return for it."""
+
+    def kw(word):  # random case and spacing, sometimes a comment
+        word = "".join(c.upper() if rng.random() < 0.5 else c.lower() for c in word)
+        gap = rng.choice([" ", "  ", "\n\t", " /* c */ ", " -- c\n"])
+        return word + gap
+
+    picked = rng.choice(len(NAMES), size=rng.integers(1, 5), replace=False)
+    senses = [rng.choice(["min", "max", "diff"]) for _ in picked]
+    senses[rng.integers(len(senses))] = rng.choice(["min", "max"])  # at least one compared dimension
+    distinct = bool(rng.random() < 0.5)
+    tail = rng.choice(["", "ORDER BY 1", "LIMIT 3", "ORDER BY 2 DESC LIMIT 5 OFFSET 1"])
+    clause = kw("SKYLINE") + kw("OF") + (kw("DISTINCT") if distinct else "")
+    clause += ("," + rng.choice(["", " ", "\n"])).join(
+        f"{NAMES[i]} {kw(s)}" for i, s in zip(picked, senses, strict=True)
+    )
+    sql = f"{BASE} WHERE id IN (SELECT id FROM t ORDER BY id LIMIT 9) {clause} {tail}{rng.choice(['', ';', ' ; '])}"
+    return sql, [NAMES[i] for i in picked], senses, distinct, tail
+
+
+def test_random_queries_round_trip():
+    rng = np.random.default_rng(0)
+    for _ in range(500):
+        sql, written, senses, distinct, tail = _random_query(rng)
+        q = parse(sql)
+        assert [d.sql for d in q.skyline.dimensions] == written, sql
+        assert [d.sense for d in q.skyline.dimensions] == senses, sql
+        assert q.skyline.distinct == distinct, sql
+        assert q.tail_sql == tail, sql
+        assert parse(q.to_sql()) == q, sql
