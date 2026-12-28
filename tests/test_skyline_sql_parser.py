@@ -277,3 +277,27 @@ def test_missing_sense_is_min(clause, expected):
     assert dims(q) == expected
     assert q.tail_sql == "ORDER BY 1"
     assert parse(q.to_sql()) == q
+
+
+@pytest.mark.parametrize("param", [":limit", ":order", "@limit", "$order", "?", "?2", ":skyline"])
+def test_bind_parameters_are_not_keywords(param):
+    q = parse(f"SELECT * FROM t WHERE a < {param} SKYLINE OF a MIN, b MAX LIMIT {param}")
+    assert q.base_sql == f"SELECT * FROM t WHERE a < {param}"
+    assert q.tail_sql == f"LIMIT {param}"
+    assert parse(q.to_sql()) == q
+
+
+def test_bind_parameters_run_in_sqlite():
+    con = sqlite3.connect(":memory:")
+    con.execute("CREATE TABLE t (a, b)")
+    con.executemany("INSERT INTO t VALUES (?, ?)", [(1, 2), (3, 4), (5, 6)])
+    q = parse("SELECT * FROM t WHERE a < :limit SKYLINE OF a MIN")
+    assert con.execute(q.base_sql, {"limit": 4}).fetchall() == [(1, 2), (3, 4)]
+
+
+def test_same_column_from_two_tables_suggests_an_alias():
+    with pytest.raises(SkylineSyntaxError, match=re.escape("(t.a and s.a: give one an alias in the SELECT")):
+        parse("SELECT * FROM t JOIN s ON t.id = s.id SKYLINE OF t.a MIN, s.a MAX")
+    with pytest.raises(SkylineSyntaxError) as e:  # the same column twice: no alias hint
+        parse("SELECT * FROM t SKYLINE OF a MIN, A MAX")
+    assert "alias" not in str(e.value)

@@ -99,7 +99,9 @@ class SkylineClause:
 class SkylineQuery:
     base_sql: str  # the query without the skyline clause and without ORDER BY / LIMIT
     skyline: SkylineClause | None  # None: plain SQL, nothing to do but run it
-    tail_sql: str = ""  # "ORDER BY ... LIMIT ..." or ""
+    # "ORDER BY ... LIMIT ..." or "", as written: a table qualifier in it (ORDER BY x.a) refers to the
+    # FROM of base_sql, so whoever runs it on the skyline rows must drop or map the qualifier
+    tail_sql: str = ""
 
     def to_sql(self) -> str:
         """The query in one canonical form: ``parse(q.to_sql()) == q``."""
@@ -110,7 +112,7 @@ class SkylineQuery:
 # ---------------------------------------------------------------- tokenizer
 @dataclass(frozen=True)
 class _Token:
-    kind: str  # word, ident (quoted identifier), string, number, punct
+    kind: str  # word, ident (quoted identifier), string, number, param (bind parameter), punct
     text: str
     start: int
     end: int
@@ -152,6 +154,12 @@ def _tokenize(sql: str) -> list[_Token]:
                 break
             tokens.append(_Token(kind, sql[i : j + 1], i, j + 1, depth))
             i = j + 1
+        elif c in ":@$?":  # bind parameter (:name, @name, $name, ?, ?3): never a keyword, so :limit works
+            j = i + 1
+            while j < n and (sql[j].isalnum() or sql[j] in "_$"):
+                j += 1
+            tokens.append(_Token("param", sql[i:j], i, j, depth))
+            i = j
         elif c.isalpha() or c == "_":
             j = i + 1
             while j < n and (sql[j].isalnum() or sql[j] in "_$"):
@@ -261,7 +269,14 @@ def _parse_clause(sql: str, tokens: list[_Token], pos: int) -> SkylineClause:
         has_sense = k < len(tokens) and tokens[k].is_word("MIN", "MAX", "DIFF")
         sense: Sense = _SENSE_OF[tokens[k].text.upper()] if has_sense else "min"  # no sense: MIN
         if name.lower() in seen:
-            raise SkylineSyntaxError(f"column {name!r} appears twice in SKYLINE OF", sql, tokens[first].start)
+            other = seen[name.lower()].sql
+            hint = (
+                f" ({other} and {written}: give one an alias in the SELECT, e.g. {written} AS {name}_2,"
+                f" and use the alias here)"
+                if other.lower() != written.lower()
+                else ""
+            )
+            raise SkylineSyntaxError(f"column {name!r} appears twice in SKYLINE OF{hint}", sql, tokens[first].start)
         dim = Dimension(name=name, sql=written, sense=sense)
         seen[name.lower()] = dim
         dims.append(dim)
