@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -47,7 +48,7 @@ def test_run_writes_rows_with_equal_k_and_resume_skips_them(tmp_path):
     bench_si = _bench_module()
     real = short_segments(120, seed=9)  # stands in for the trips: few crossings keep the test fast
     csv = tmp_path / "si.csv"
-    bench_si.run(Benchmark(csv, repeats=1, fresh=True, verbose=False), [60, 120], real, set())
+    bench_si.run(Benchmark(csv, repeats=1, fresh=True, verbose=False), [60, 120], real, {})
     df = load_results(csv)
     assert len(df) == 2 * 2 * 2  # 2 sizes x 2 data sets x 2 algorithms
     for _, part in df.groupby(["n", "parameter"]):
@@ -65,14 +66,55 @@ def test_run_stops_when_k_differs(tmp_path, monkeypatch):
     monkeypatch.setitem(bench_si.ALGORITHMS, "sweep", lambda segs: -1)
     real = np.random.default_rng(5).integers(0, 50_000, size=(40, 4))
     with pytest.raises(AssertionError, match="sweep k"):
-        bench_si.run(Benchmark(tmp_path / "x.csv", repeats=1, fresh=True, verbose=False), [40], real, set())
+        bench_si.run(Benchmark(tmp_path / "x.csv", repeats=1, fresh=True, verbose=False), [40], real, {})
+
+
+@pytest.mark.parametrize("saved", [("sweep",), ("brute_force",), ("sweep", "brute_force")])
+def test_resume_compares_k_with_the_rows_in_the_csv(tmp_path, saved):
+    """A wrong k saved by an interrupted run is caught, whether the other row is measured now or was saved too."""
+    bench_si = _bench_module()
+    real = short_segments(40, seed=9)
+    k = oracle.count_intersections(real)
+    csv = tmp_path / "si.csv"
+    bench = Benchmark(csv, repeats=1, fresh=True, verbose=False)
+    for structure in saved:
+        wrong = k + 1 if structure == saved[0] else k
+        bench.run(structure, "count", 40, lambda w=wrong: w, parameter="data=real")
+    with pytest.raises(AssertionError, match="sweep k"):
+        bench_si.run(bench, [40], real, bench_si.done_rows(csv))
+
+
+def test_only_the_large_sweeps_on_real_trips_are_timed_once():
+    bench_si = _bench_module()
+    seen = {}
+
+    class Recorder:
+        def run(self, structure, operation, n, fn, *, parameter, repeats, measure_memory):
+            seen[structure, n, parameter] = repeats
+            return SimpleNamespace(output_size=0)
+
+    bench_si.run(Recorder(), [5_000, 10_000, 20_000], short_segments(20_000), {})
+    assert len(seen) == 3 * 2 * 2
+    once = {key for key, r in seen.items() if r == 1}
+    assert once == {("sweep", 10_000, "data=real"), ("sweep", 20_000, "data=real")}
+    assert all(r is None for key, r in seen.items() if key not in once)  # None: the default of 3
+
+
+def test_relative_figures_dir_is_relative_to_the_current_directory(tmp_path, monkeypatch):
+    bench_si = _bench_module()
+    csv = tmp_path / "si.csv"
+    bench_si.run(Benchmark(csv, repeats=1, fresh=True, verbose=False), [50, 100], short_segments(100), {})
+    monkeypatch.setattr(bench_si, "results_csv", lambda name, quick: csv)
+    monkeypatch.chdir(tmp_path)
+    bench_si.main(["--plots-only", "--figures-dir", "figs"])
+    assert len(list((tmp_path / "figs").glob("*.png"))) == 5
 
 
 def test_plots_draw_every_figure(tmp_path):
     bench_si = _bench_module()
     real = short_segments(150, seed=9)
     csv = tmp_path / "si.csv"
-    bench_si.run(Benchmark(csv, repeats=1, fresh=True, verbose=False), [50, 100, 150], real, set())
+    bench_si.run(Benchmark(csv, repeats=1, fresh=True, verbose=False), [50, 100, 150], real, {})
     bench_si.plots(load_results(csv), tmp_path / "fig")
     names = sorted(p.name for p in (tmp_path / "fig").iterdir())
     assert names == [

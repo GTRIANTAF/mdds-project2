@@ -4,6 +4,8 @@
   (`common.geo.to_int_mm`); degenerate cases (shared endpoints, vertical and zero-length
   segments, collinear overlaps) and how each is handled.
 - Plots: time vs n and vs (n + k) log n (`THEORY["(n+k) log n"]`); memory; k vs n.
+- **Timing:** median of 3 runs, except the sweep on real trips at 10k and 20k, which was timed once because one run
+  takes from many minutes to over an hour. Those two points are therefore less certain than the others.
 - **Caveat:** segments are straight lines, not road paths.
 
 ### 8.2 Method: the rules of the sweep
@@ -87,8 +89,9 @@ meeting point, which the script computes only up to 5k trips.
 | 10 | The same crossing found twice | – | – | R1, R4 | Set of queued points: one event per point |
 
 Cases 2, 4, 5 and 6 do not occur in the samples up to 20k trips. Case 8 was counted only up to 5k trips, where it does
-not occur either; the 10k and 20k samples were not checked for it. All of them can occur on a 0.6 mm coordinate grid,
-so the rules above handle them. The oracle is tested on hand-drawn inputs for cases 1–6
+not occur either; the 10k and 20k samples were not checked for it. All of them can occur, because
+the raw coordinates come in steps of about 0.6 m in longitude and 0.4 m in latitude, so the rules above handle them.
+The oracle is tested on hand-drawn inputs for cases 1–6
 (`tests/test_segment_intersection_oracle.py`). The sweep (`tests/test_segment_intersection_sweep.py`) must return
 exactly the oracle's set of pairs on a hand-drawn picture for each case (including 2, 4, 5, 6 and 8, which the samples
 do not contain) and on random segments with endpoints on very small grids, where all these cases occur many times. On
