@@ -154,8 +154,9 @@ def intersecting_pairs(segments) -> list[tuple[int, int]]:
 
 
 def count_intersections(segments) -> int:
-    """k, the number of intersecting pairs."""
-    return len(classify_pairs(segments))
+    """k, the number of intersecting pairs, counted without storing them: O(n) memory. O(n^2) time."""
+    segs = as_segments(segments)
+    return sum(1 for i, j in _candidate_pairs(segs) if classify(segs[i], segs[j]) != NONE)
 
 
 # ---------------------------------------------------------------- run on the real data
