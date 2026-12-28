@@ -49,3 +49,36 @@ def random_intervals():
         return lo, lo + rng.integers(0, max_len, n)
 
     return make
+
+
+@pytest.fixture
+def trip_points():
+    """Build ``n`` R-tree points (lon, lat, pickup_ts) spread like Manhattan pickups.
+
+    ``ties=True`` snaps them to a coarse grid, so many trips share coordinates or the exact
+    same point, like the real data.
+    """
+
+    def make(n: int, seed: int = 0, ties: bool = False) -> np.ndarray:
+        rng = np.random.default_rng(seed)
+        lon, lat = rng.normal(-73.98, 0.03, n), rng.normal(40.75, 0.03, n)
+        pts = np.column_stack([lon, lat, rng.uniform(1.45e9, 1.4657e9, n)])
+        if ties:
+            pts = np.column_stack([np.round(pts[:, 0], 2), np.round(pts[:, 1], 2), np.round(pts[:, 2], -6)])
+        return pts
+
+    return make
+
+
+@pytest.fixture
+def insert_built():
+    """Build an R-tree by inserting ``points`` one by one; trip ``i`` gets row id ``i``."""
+    from rtree3d.rtree import RTree3D
+
+    def make(points, M: int = 8):
+        tree = RTree3D(max_entries=M)
+        for i, p in enumerate(points):
+            tree.insert(p, i)
+        return tree
+
+    return make
