@@ -15,4 +15,10 @@
   query takes 245 us with them and 165 us without; the largest number of active trips is 202 and 187.
 - Overlap reporting is O(min(n, k log n)) in the worst case, not O(log n + k).
 - The segment tree's slots are fixed at build time: later inserts need their times in `universe`.
-- Plots: build time, retained memory, query time vs n; query time vs output size k.
+- Plots (`bench/bench_intervals.py`): build time, retained memory, query time vs n; query time vs output
+  size k; insert, delete and update time vs n; the effect of the trips over 6 h.
+- `intervals_overlap_visits.png` counts the tree nodes a query visits, so it does not depend on the machine.
+  The mean is 0.95 to 2.05 times log n + k (n = 10k, 100k and all trips, five window widths), far below the
+  worst case.
+  With n = all trips and a 60 s window: 272 nodes, or 176 without the trips over 6 h.
+- Builds and updates here are the median of 3 runs at every n (section 3 says one run from 500k trips on).
