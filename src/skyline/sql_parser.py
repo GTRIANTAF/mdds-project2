@@ -3,12 +3,13 @@
 Grammar (keywords are case-insensitive)::
 
     SELECT ... FROM ... [WHERE ...] [GROUP BY ... [HAVING ...]]
-    SKYLINE OF [DISTINCT] d1 MIN|MAX|DIFF [, d2 MIN|MAX|DIFF ...]
+    SKYLINE OF [DISTINCT] d1 [MIN|MAX|DIFF] [, d2 [MIN|MAX|DIFF] ...]
     [ORDER BY ...] [LIMIT ...] [;]
 
 Semantics, as in the paper:
 
-* ``MIN`` / ``MAX``: smaller / larger values are better on that dimension.
+* ``MIN`` / ``MAX``: smaller / larger values are better on that dimension. A dimension written
+  without a sense is MIN, as the brackets in the grammar say.
 * ``DIFF``: two rows are compared only when they are equal on every DIFF dimension, so the
   skyline is computed separately for each combination of DIFF values (one skyline per group).
 * ``DISTINCT``: rows equal on every skyline dimension (MIN, MAX and DIFF) are kept once,
@@ -18,8 +19,8 @@ Semantics, as in the paper:
   (``... UNION SELECT ...``) it applies to the whole result, as ORDER BY does.
 
 A dimension is a column of the SELECT's result: a column name or alias, optionally qualified
-(``t.col``) and possibly quoted (``"col"``, ```col```, ``[col]``). Every dimension needs an
-explicit sense, a column may appear once, and at least one dimension must be MIN or MAX.
+(``t.col``) and possibly quoted (``"col"``, ```col```, ``[col]``). A column may appear once,
+and at least one dimension must be MIN or MAX.
 
 Not supported: SKYLINE OF inside a subquery, and more than one statement.
 
@@ -227,7 +228,8 @@ def parse(sql: str) -> SkylineQuery:
         len(tokens),
     )
     clause = _parse_clause(sql, tokens[k + 2 : tail], tokens[k + 1].end)
-    base_sql = sql[: tokens[k].start].strip()
+    # end base_sql at its last token, so a trailing -- comment cannot swallow what is written after it
+    base_sql = sql[: tokens[k - 1].end].strip()
     tail_sql = sql[tokens[tail].start : end].strip() if tail < len(tokens) else ""
     return SkylineQuery(base_sql=base_sql, skyline=clause, tail_sql=tail_sql)
 
@@ -256,22 +258,14 @@ def _parse_clause(sql: str, tokens: list[_Token], pos: int) -> SkylineClause:
         name = _unquote(name_token)
         written = sql[tokens[first].start : name_token.end]
 
-        if k >= len(tokens) or not tokens[k].is_word("MIN", "MAX", "DIFF"):
-            where = tokens[k].start if k < len(tokens) else name_token.end
-            got = f", got {tokens[k].text!r}" if k < len(tokens) else ""
-            hint = (
-                " (SKYLINE OF uses MIN / MAX, not ASC / DESC)"
-                if k < len(tokens) and tokens[k].is_word("ASC", "DESC")
-                else ""
-            )
-            raise SkylineSyntaxError(f"expected MIN, MAX or DIFF after {written}{got}{hint}", sql, where)
-        sense = _SENSE_OF[tokens[k].text.upper()]
+        has_sense = k < len(tokens) and tokens[k].is_word("MIN", "MAX", "DIFF")
+        sense: Sense = _SENSE_OF[tokens[k].text.upper()] if has_sense else "min"  # no sense: MIN
         if name.lower() in seen:
             raise SkylineSyntaxError(f"column {name!r} appears twice in SKYLINE OF", sql, tokens[first].start)
         dim = Dimension(name=name, sql=written, sense=sense)
         seen[name.lower()] = dim
         dims.append(dim)
-        k += 1
+        k += has_sense
 
         if k == len(tokens):
             break
@@ -284,7 +278,10 @@ def _parse_clause(sql: str, tokens: list[_Token], pos: int) -> SkylineClause:
             raise SkylineSyntaxError(f"{t.text.upper()} must come before SKYLINE OF", sql, t.start)
         if t.is_word(*_COMPOUND_KEYWORDS):
             raise SkylineSyntaxError(f"SKYLINE OF cannot be combined with {t.text.upper()}", sql, t.start)
-        raise SkylineSyntaxError(f"expected ',' or the end of SKYLINE OF, got {t.text!r}", sql, t.start)
+        if t.is_word("ASC", "DESC"):
+            raise SkylineSyntaxError(f"SKYLINE OF uses MIN / MAX, not {t.text.upper()}", sql, t.start)
+        expected = "',' or the end of SKYLINE OF" if has_sense else f"MIN, MAX, DIFF or ',' after {written}"
+        raise SkylineSyntaxError(f"expected {expected}, got {t.text!r}", sql, t.start)
 
     clause = SkylineClause(dimensions=tuple(dims), distinct=distinct)
     if not clause.compared:

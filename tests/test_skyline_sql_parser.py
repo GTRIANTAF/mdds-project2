@@ -122,12 +122,11 @@ def test_plain_sql_has_no_skyline():
         ("  ;", "empty query"),
         (f"{BASE} SKYLINE OF", "at least one dimension"),
         (f"{BASE} SKYLINE OF DISTINCT", "at least one dimension"),
-        (f"{BASE} SKYLINE OF trip_duration", "expected MIN, MAX or DIFF after trip_duration"),
-        (f"{BASE} SKYLINE OF trip_duration LOW", "got 'LOW'"),
+        (f"{BASE} SKYLINE OF trip_duration LOW", "expected MIN, MAX, DIFF or ',' after trip_duration, got 'LOW'"),
         (f"{BASE} SKYLINE OF trip_duration MIN,", "expected a column name"),
         (f"{BASE} SKYLINE OF trip_duration MIN distance_km MAX", "expected ','"),
         (f"{BASE} SKYLINE OF MIN", "expected a column name, got MIN"),
-        (f"{BASE} SKYLINE OF trip_duration + 1 MIN", "expected MIN, MAX or DIFF"),
+        (f"{BASE} SKYLINE OF trip_duration + 1 MIN", "expected MIN, MAX, DIFF or ','"),
         (f"{BASE} SKYLINE OF trip_duration MIN, TRIP_DURATION MAX", "appears twice"),
         (f"{BASE} SKYLINE OF vendor_id DIFF", "at least one MIN or MAX"),
         (f"{BASE} SKYLINE OF trip_duration MIN WHERE id > 3", "WHERE must come before SKYLINE OF"),
@@ -177,7 +176,7 @@ def test_plain_statements_of_any_kind_pass_through(sql):
 
 
 def test_asc_desc_gets_a_hint():
-    with pytest.raises(SkylineSyntaxError, match="not ASC / DESC"):
+    with pytest.raises(SkylineSyntaxError, match="uses MIN / MAX, not ASC"):
         parse(f"{BASE} SKYLINE OF trip_duration ASC, distance_km DESC")
 
 
@@ -224,13 +223,16 @@ def _random_query(rng):
     picked = rng.choice(len(NAMES), size=rng.integers(1, 5), replace=False)
     senses = [rng.choice(["min", "max", "diff"]) for _ in picked]
     senses[rng.integers(len(senses))] = rng.choice(["min", "max"])  # at least one compared dimension
+    written = [s if s != "min" or rng.random() < 0.5 else "" for s in senses]  # MIN may be left out
     distinct = bool(rng.random() < 0.5)
     tail = rng.choice(["", "ORDER BY 1", "LIMIT 3", "ORDER BY 2 DESC LIMIT 5 OFFSET 1"])
     clause = kw("SKYLINE") + kw("OF") + (kw("DISTINCT") if distinct else "")
     clause += ("," + rng.choice(["", " ", "\n"])).join(
-        f"{NAMES[i]} {kw(s)}" for i, s in zip(picked, senses, strict=True)
+        f"{NAMES[i]} {kw(s) if s else rng.choice(['', ' ', ' /* c */ '])}" for i, s in zip(picked, written, strict=True)
     )
-    sql = f"{BASE} WHERE id IN (SELECT id FROM t ORDER BY id LIMIT 9) {clause} {tail}{rng.choice(['', ';', ' ; '])}"
+    before = rng.choice(["", " -- c\n", " /* c */ "])  # a comment right before SKYLINE OF
+    end = rng.choice(["", ";", " ; "])
+    sql = f"{BASE} WHERE id IN (SELECT id FROM t ORDER BY id LIMIT 9){before} {clause} {tail}{end}"
     return sql, [NAMES[i] for i in picked], senses, distinct, tail
 
 
@@ -244,3 +246,34 @@ def test_random_queries_round_trip():
         assert q.skyline.distinct == distinct, sql
         assert q.tail_sql == tail, sql
         assert parse(q.to_sql()) == q, sql
+
+
+# ---------------------------------------------------------------- review fixes (PR #9)
+def test_comment_right_before_skyline_of():
+    q = parse("SELECT * FROM t -- all trips\nSKYLINE OF a MIN, b MAX")
+    assert q.base_sql == "SELECT * FROM t"
+    assert dims(q) == [("a", "min"), ("b", "max")]
+    assert parse(q.to_sql()) == q  # before the fix the comment swallowed the clause: skyline=None
+
+
+def test_comment_before_skyline_of_still_runs_in_sqlite():
+    con = sqlite3.connect(":memory:")
+    con.execute("CREATE TABLE t (a, b)")
+    q = parse("SELECT * FROM t /* x */ -- all trips\nSKYLINE OF a MIN")
+    con.execute(f"SELECT * FROM ({q.base_sql})").fetchall()  # how the executor will wrap it
+
+
+@pytest.mark.parametrize(
+    ("clause", "expected"),
+    [
+        ("a", [("a", "min")]),
+        ("a, b MAX", [("a", "min"), ("b", "max")]),
+        ("DISTINCT a, b", [("a", "min"), ("b", "min")]),
+        ('t.a, "b c" DIFF, d', [("a", "min"), ("b c", "diff"), ("d", "min")]),
+    ],
+)
+def test_missing_sense_is_min(clause, expected):
+    q = parse(f"SELECT * FROM t SKYLINE OF {clause} ORDER BY 1")
+    assert dims(q) == expected
+    assert q.tail_sql == "ORDER BY 1"
+    assert parse(q.to_sql()) == q
