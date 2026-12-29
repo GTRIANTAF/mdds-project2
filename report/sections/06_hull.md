@@ -14,4 +14,10 @@
   - All trips are kept in the main result, like in Task 2.
 - Correctness: O(n^3) brute-force hull on small inputs. On all trips: every point is inside the hull, and the
   vertices equal the brute-force hull of the shortest and longest trip for each passenger count.
-- Plot: hull time vs n.
+- Plots (`bench/bench_hull.py`): time and memory vs n; monotone chain and brute force on 50-400 points; P1 with
+  its hull, on all trips and without the trips over 6 h (`hull_points.png`).
+- Time is measured on the trips and on synthetic points, labelled as synthetic. The trips have few distinct points
+  (4,272 of the first 10k, 26,166 of all), and equal points are merged after the sort. The scan, a Python loop, sees
+  only those, so on the trips the time grows slower than n log n at small n. Nearly all synthetic points are
+  distinct, and there the time follows n log n.
+- Every size is the median of 3 runs (section 3 says one run from 500k trips on).
