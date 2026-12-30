@@ -17,11 +17,9 @@ Andrew's monotone chain:
    turn, drop the last kept point. The upper chain is the same scan from right to left.
 3. Join the two chains. The result is the hull in counter-clockwise order.
 
-The ties need care:
-
-- Equal points are merged after the sort, so the scans see only distinct points.
-- A turn of exactly zero also drops the middle point, so points inside an edge are never reported as vertices.
-- All coordinates are integers and Python integers do not overflow, so every turn test is exact.
+Because P1 has so many ties, equal points are merged after the sort and the scans see only distinct points. A turn of
+exactly zero also drops the middle point, so a point inside an edge is never reported as a vertex. All the coordinates
+are integers and Python integers do not overflow, so every turn test is exact.
 
 ### 6.3 Complexity
 
@@ -30,32 +28,36 @@ once per chain. In total this is O(n log n) time and O(n) memory. The brute-forc
 
 ### 6.4 Correctness
 
-- **Brute force:** an edge of the hull is a pair of points with all the others on its left or on the edge itself. The two
-  algorithms gave the same vertices on 32 random inputs, many with ties, and on the small inputs of the benchmark.
-- **Special cases:** no points, one point, all points equal, all on one line, very large coordinates, and a different row order.
-- **Every size of the benchmark:** the script checks that the hull is strictly convex, that its vertices are input
-  points, and that it contains every point. Only the convex hull has these three properties, so this check also
-  works on all trips, where brute force is too slow.
+The brute-force algorithm takes every pair of points and keeps it as an edge of the hull if all the other points are on its
+left or on the edge itself. It gave the same vertices as the monotone chain on 32 random inputs, many of them with ties,
+and on the small inputs of the benchmark. We also tested the special cases: no points, one point, all points equal, all
+points on one line, very large coordinates, and the same points in a different order.
+
+Brute force is too slow for the large inputs, so there the benchmark checks three things at every size: the hull is strictly
+convex, its vertices are input points, and it contains every point. Only the convex hull satisfies all three.
 
 There are 51 tests for this section, and all pass.
 
 ### 6.5 Results and experiments
 
-**The hull of all trips** has 7 vertices, written as (seconds, passengers): (1, 1), (3526282, 1), (560, 9), (104, 8), (15, 7),
+#### The hull of the trips
+
+The hull of all trips has 7 vertices. As (seconds, passengers) they are (1, 1), (3526282, 1), (560, 9), (104, 8), (15, 7),
 (2, 6), (1, 2).
 
 ![P1 and its convex hull](../figures/hull_points.png)
 
-A few unusual trips decide its shape:
+A few unusual trips decide its shape. The right corner is a single trip of 40.8 days, which is almost certainly a recording error.
+Without the trips over 6 hours the hull has 9 vertices: the corner moves to (20828, 1), and (21411, 2) and (20449, 5) appear.
 
-- The right corner is one trip of 40.8 days, clearly a recording error. Without the trips over 6 hours the hull has 9
-  vertices: the corner moves to (20828, 1), and (21411, 2) and (20449, 5) appear.
-- (560, 9), (104, 8) and (15, 7) are three of the only 4 trips with more than 6 passengers. Without those 4 the hull has
-  5 vertices, and its upper edge runs from (2, 6) to (86377, 6).
+The corners (560, 9), (104, 8) and (15, 7) are three of the only 4 trips with more than 6 passengers. Without those 4
+the hull has 5 vertices, and its upper edge runs from (2, 6) to (86377, 6).
 
-The convex hull is sensitive to outliers by definition, so CH(P1) describes the extreme records and not the typical trip.
+So CH(P1) tells us about the most extreme records in the data. It says very little about a typical trip.
 
-**Time and memory against n.** We measure on the trips and on synthetic points, uniform in a square.
+#### Time and memory
+
+We measured the algorithm on the trips and on synthetic points, uniform in a square.
 The synthetic points are needed because the trips have so few distinct points:
 
 | n (trips) | 10,000 | 50,000 | 100,000 | 250,000 | 500,000 | 1,000,000 | 1,457,690 |
@@ -74,7 +76,9 @@ the synthetic points are distinct, so there both steps grow with n. TODO(final r
 as many synthetic points, and whether the synthetic curve follows n log n. TODO(final run): confirm the peak memory, about
 56 MB on the trips and 302 MB on the synthetic points in a trial run.
 
-**Against brute force**, on 50 to 400 synthetic points:
+#### Comparison with brute force
+
+We ran both algorithms on 50 to 400 synthetic points.
 
 ![Monotone chain and brute force](../figures/hull_brute_force.png)
 
