@@ -83,14 +83,20 @@ There are 129 tests for this section, and all pass.
 Each batch has 200 queries, drawn once from all trips (seed 43) and reused for every n. Every timing is the median of 3
 runs at every n, except the linear scan's queries, which run once. Dashed curves are the theory with one fitted constant.
 
+The linear scan is the numpy oracle of 5.4. It checks its input arrays in every query, and this is included in its times.
+In a separate test on all trips, an overlap scan took 4.2 ms with the check and 2.9 ms without it.
+
 #### Build time and memory
 
 ![Build time of both trees](../figures/intervals_build.png)
 ![Memory of both trees](../figures/intervals_memory.png)
 
-TODO(final run): build time of both trees on all trips, and whether it follows n log n. TODO(final run): confirm the
-memory, about 353 MB for the interval tree and 228 MB for the segment tree in a trial run. Memory grows linearly for both.
-The interval tree needs more because every trip is a Python object. The segment tree keeps four numbers per leaf in
+On all trips the interval tree is built in 1.08 s and the segment tree in 0.80 s. The interval tree follows n log n
+closely. The segment tree does so up to about 500k trips and then grows faster: from 50k to all trips its time grows
+1.4 times more than n log n.
+
+The interval tree keeps 353 MB on all trips and the segment tree 228 MB. Memory grows linearly for both. The interval
+tree needs more because every trip is a Python object. The segment tree keeps four numbers per leaf in
 plain lists, but the number of leaves is rounded up to a power of two (4,194,304 on all trips), so its memory grows in steps.
 
 #### Nodes visited by an overlap query
@@ -118,16 +124,31 @@ trips that a 1-minute query reports had already started before the window, and t
 ![Overlap query time against n](../figures/intervals_overlap_n.png)
 ![Overlap query time against k](../figures/intervals_overlap_k.png)
 
-For a fixed window k grows in proportion to n, so the time has to grow with n as well. TODO(final run): time per query for
-the 1 min and 24 h windows on all trips, the time of the linear scan, and whether the curves follow log n + k.
+For a fixed window k grows in proportion to n, so the time has to grow with n as well. On all trips:
+
+| Window | k | Interval tree (ms) | Linear scan (ms) |
+|---|---|---|---|
+| 1 min | 113 | 0.095 | 3.6 |
+| 1 h | 496 | 0.19 | 3.6 |
+| 24 h | 8,093 | 1.92 | 3.7 |
+
+The 24-hour curve follows log n + k closely. The 1-minute curve grows 2.8 times more than log n + k from 10k to all trips.
+Most of this comes from the extra nodes of the previous table, where the ratio goes from 0.95 to 2.05. The rest is the time
+per visited node, which rises from 0.27 to 0.35 µs, probably because a large tree does not fit in the CPU cache.
+
+The tree is not always faster than the scan. For 24-hour windows the scan wins from 50k to 500k trips (0.07 ms against
+0.12 ms at 100k), because the tree visits thousands of nodes in a Python loop while numpy compares whole arrays at once.
+From 250k trips on, the scan's time grows faster than n, probably because its arrays no longer fit in the cache either, and
+at 1M trips the tree is ahead again. The scan's times include the input check, so without it the scan would probably also win
+at 1M trips. On all trips the tree would still be faster.
 
 #### Trips over 6 hours
 
 ![Effect of the trips over 6 hours](../figures/intervals_outliers.png)
 
 They are 0.14 % of the trips, but they raise `max_hi` in many subtrees, which then cannot be skipped. On all trips, a
-1-minute query visits 272 nodes with them and 176 without, while it reports 113 and 101 trips. TODO(final run): the same
-comparison in time.
+1-minute query visits 272 nodes with them and 176 without, while it reports 113 and 101 trips. The time drops from 0.095 ms
+to 0.056 ms, so these few trips cost about 40 % of the query.
 
 #### Active trips at one moment and max concurrency
 
@@ -135,16 +156,28 @@ comparison in time.
 ![Max concurrency in a 6-hour window](../figures/intervals_concurrency.png)
 
 The interval tree has to report the active trips in order to count them, so its time grows with k. The segment tree only
-walks from a leaf to the root. TODO(final run): time per query of both trees and of the scan on all trips, and whether the
-segment tree follows log n.
+walks from a leaf to the root. On all trips one count takes 0.0058 ms on the segment tree, 0.091 ms on the interval tree
+and 4.2 ms with the scan. Max concurrency in a 6-hour window takes 0.014 ms on the segment tree. The scan needs 45 ms,
+because it sorts all the trips in every query.
+
+The segment tree's times grow a little faster than log n: from 10k to all trips, 1.4 times more for the count and 1.6 times
+more for max concurrency. In absolute terms the growth is small, from 0.0027 to 0.0058 ms for the count.
 
 #### Insert, delete and update
 
 ![Updates on the interval tree](../figures/intervals_updates_interval.png)
 ![Updates on the segment tree](../figures/intervals_updates_segment.png)
 
-TODO(final run): time per operation on 10k and on all trips. If it grows faster than log n, a likely reason is the
-CPU cache: a small tree fits in it and a large one does not, so each level costs more.
+| Time per operation (µs) | Insert | Delete | Update |
+|---|---|---|---|
+| Interval tree, 10k trips | 5.5 | 5.3 | 10.8 |
+| Interval tree, all trips | 12.4 | 12.3 | 25.0 |
+| Segment tree, 10k trips | 5.1 | 5.4 | 10.9 |
+| Segment tree, all trips | 12.5 | 13.1 | 25.2 |
+
+The two trees cost about the same, and an update costs as much as a delete and an insert together. From 10k to all trips the
+times grow about 1.5 times more than log n. A likely reason is again the CPU cache: a small tree fits in it and a large one
+does not, so each level costs more.
 
 #### Which tree to use
 

@@ -1,0 +1,15 @@
+{
+  "started": "2026-12-31T08:46:37",
+  "git_commit": "a4e741f17c385d4d72dbceab1cbef96ac1cbdd42",
+  "python": "3.13.3",
+  "numpy": "2.4.6",
+  "pandas": "3.1.2",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "processor": "AMD64 Family 25 Model 68 Stepping 1, AuthenticAMD",
+  "cpu_count": 16,
+  "repeats": 3,
+  "large_n_repeats": [
+    500000,
+    1
+  ]
+}

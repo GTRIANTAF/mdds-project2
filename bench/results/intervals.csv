@@ -1,0 +1,225 @@
+structure,operation,n,parameter,time_s,peak_mem_mb,output_size
+interval_tree,build,10000,,0.0058099000016227365,2.6309852600097656,10000
+interval_tree,size,10000,,,2.477214813232422,
+segment_tree,build,10000,,0.0029346999945119023,4.146105766296387,10000
+segment_tree,size,10000,,,1.7637853622436523,
+interval_tree,overlap,10000,width=1 min;q=200,3.634499735198915e-06,,0.74
+interval_tree,overlap_visits,10000,width=1 min;q=200,3.6810000892728566e-06,,13.36
+linear_scan,overlap,10000,width=1 min;q=200,1.4529000036418438e-05,,0.74
+interval_tree,overlap,10000,width=10 min;q=200,3.4740002593025567e-06,,1.15
+interval_tree,overlap_visits,10000,width=10 min;q=200,3.643999807536602e-06,,13.81
+linear_scan,overlap,10000,width=10 min;q=200,1.3921999779995531e-05,,1.15
+interval_tree,overlap,10000,width=1 h;q=200,3.930000239051878e-06,,3.285
+interval_tree,overlap_visits,10000,width=1 h;q=200,3.963500203099101e-06,,15.985
+linear_scan,overlap,10000,width=1 h;q=200,1.4277499867603182e-05,,3.285
+interval_tree,overlap,10000,width=6 h;q=200,7.437500171363354e-06,,14.96
+interval_tree,overlap_visits,10000,width=6 h;q=200,6.2760000582784415e-06,,27.475
+linear_scan,overlap,10000,width=6 h;q=200,1.40159999136813e-05,,14.96
+interval_tree,overlap,10000,width=24 h;q=200,1.403400005074218e-05,,55.4
+interval_tree,overlap_visits,10000,width=24 h;q=200,1.1496499937493354e-05,,68.025
+linear_scan,overlap,10000,width=24 h;q=200,1.5463000163435936e-05,,55.4
+interval_tree,stab_count,10000,q=200,3.6360000376589595e-06,,0.7
+segment_tree,stab_count,10000,q=200,2.6840000646188853e-06,,0.7
+linear_scan,stab_count,10000,q=200,1.896000001579523e-05,,0.7
+segment_tree,max_concurrency,10000,width=6 h;q=200,5.649499944411218e-06,,2.94
+linear_scan,max_concurrency,10000,width=6 h;q=10,0.0001908999984152615,,2.7
+interval_tree,overlap_no_outliers,10000,width=1 min;q=200,3.270499873906374e-06,,0.68
+interval_tree,overlap_no_outliers_visits,10000,width=1 min;q=200,3.274500195402652e-06,,12.81
+interval_tree,insert,10000,batch=1000,5.491700023412704e-06,,
+interval_tree,delete,10000,batch=1000,5.266499996650964e-06,,
+interval_tree,update,10000,batch=1000,1.0828399972524494e-05,,
+segment_tree,insert,10000,batch=1000,5.1443999982438985e-06,,
+segment_tree,delete,10000,batch=1000,5.37520000943914e-06,,
+segment_tree,update,10000,batch=1000,1.0908700001891702e-05,,
+interval_tree,build,50000,,0.03102920000674203,12.67593765258789,50000
+interval_tree,size,50000,,,11.911663055419922,
+segment_tree,build,50000,,0.014434500015340745,17.706583976745605,50000
+segment_tree,size,50000,,,7.801238059997559,
+interval_tree,overlap,50000,width=1 min;q=200,6.494499975815416e-06,,3.97
+interval_tree,overlap_visits,50000,width=1 min;q=200,6.154000002425164e-06,,22.46
+linear_scan,overlap,50000,width=1 min;q=200,3.629600018030033e-05,,3.97
+interval_tree,overlap,50000,width=10 min;q=200,7.040500058792531e-06,,6.01
+interval_tree,overlap_visits,50000,width=10 min;q=200,6.435000104829669e-06,,24.555
+linear_scan,overlap,50000,width=10 min;q=200,3.8254499959293756e-05,,6.01
+interval_tree,overlap,50000,width=1 h;q=200,1.0797000140883028e-05,,17.34
+interval_tree,overlap_visits,50000,width=1 h;q=200,9.288000001106411e-06,,36.045
+linear_scan,overlap,50000,width=1 h;q=200,3.8502500101458283e-05,,17.34
+interval_tree,overlap,50000,width=6 h;q=200,2.5292999926023185e-05,,77.165
+interval_tree,overlap_visits,50000,width=6 h;q=200,1.866550010163337e-05,,95.805
+linear_scan,overlap,50000,width=6 h;q=200,3.976900014095008e-05,,77.165
+interval_tree,overlap,50000,width=24 h;q=200,6.535549997352063e-05,,277.115
+interval_tree,overlap_visits,50000,width=24 h;q=200,5.069399980129674e-05,,295.715
+linear_scan,overlap,50000,width=24 h;q=200,4.150599997956306e-05,,277.115
+interval_tree,stab_count,50000,q=200,7.057000184431672e-06,,3.765
+segment_tree,stab_count,50000,q=200,3.5409998963586987e-06,,3.765
+linear_scan,stab_count,50000,q=200,6.228799989912659e-05,,3.765
+segment_tree,max_concurrency,50000,width=6 h;q=200,7.956500048749149e-06,,8.655
+linear_scan,max_concurrency,50000,width=6 h;q=10,0.0010205500002484769,,9.0
+interval_tree,overlap_no_outliers,50000,width=1 min;q=200,6.093999836593866e-06,,3.555
+interval_tree,overlap_no_outliers_visits,50000,width=1 min;q=200,5.606999911833554e-06,,19.255
+interval_tree,insert,50000,batch=1000,6.7146000219509e-06,,
+interval_tree,delete,50000,batch=1000,6.315900012850761e-06,,
+interval_tree,update,50000,batch=1000,1.2730799964629114e-05,,
+segment_tree,insert,50000,batch=1000,6.6818000050261615e-06,,
+segment_tree,delete,50000,batch=1000,7.442900037858635e-06,,
+segment_tree,update,50000,batch=1000,1.3896199990995228e-05,,
+interval_tree,build,100000,,0.06391769996844232,25.357074737548828,100000
+interval_tree,size,100000,,,23.82979965209961,
+segment_tree,build,100000,,0.03183280001394451,35.379122734069824,100000
+segment_tree,size,100000,,,15.574652671813965,
+interval_tree,overlap,100000,width=1 min;q=200,9.082500182557852e-06,,8.02
+interval_tree,overlap_visits,100000,width=1 min;q=200,8.256500004790723e-06,,31.81
+linear_scan,overlap,100000,width=1 min;q=200,6.479400006355718e-05,,8.02
+interval_tree,overlap,100000,width=10 min;q=200,1.0104500106535851e-05,,12.06
+interval_tree,overlap_visits,100000,width=10 min;q=200,8.339000050909817e-06,,36.085
+linear_scan,overlap,100000,width=10 min;q=200,6.453500012867153e-05,,12.06
+interval_tree,overlap,100000,width=1 h;q=200,1.4935000217519701e-05,,34.605
+interval_tree,overlap_visits,100000,width=1 h;q=200,1.2837499962188304e-05,,58.675
+linear_scan,overlap,100000,width=1 h;q=200,6.609650008613244e-05,,34.605
+interval_tree,overlap,100000,width=6 h;q=200,3.937449975637719e-05,,154.835
+interval_tree,overlap_visits,100000,width=6 h;q=200,3.06990000535734e-05,,178.915
+linear_scan,overlap,100000,width=6 h;q=200,6.52359999367036e-05,,154.835
+interval_tree,overlap,100000,width=24 h;q=200,0.00011743350012693554,,555.12
+interval_tree,overlap_visits,100000,width=24 h;q=200,9.430550009710714e-05,,579.01
+linear_scan,overlap,100000,width=24 h;q=200,7.169699994847179e-05,,555.12
+interval_tree,stab_count,100000,q=200,8.64899979205802e-06,,7.55
+segment_tree,stab_count,100000,q=200,3.849000204354525e-06,,7.55
+linear_scan,stab_count,100000,q=200,0.00010997850011335686,,7.55
+segment_tree,max_concurrency,100000,width=6 h;q=200,9.13249998120591e-06,,14.555
+linear_scan,max_concurrency,100000,width=6 h;q=10,0.0021277900028508156,,15.3
+interval_tree,overlap_no_outliers,100000,width=1 min;q=200,7.707000186201185e-06,,7.19
+interval_tree,overlap_no_outliers_visits,100000,width=1 min;q=200,7.113000028766692e-06,,25.21
+interval_tree,insert,100000,batch=1000,7.5634999666363e-06,,
+interval_tree,delete,100000,batch=1000,7.494100020267069e-06,,
+interval_tree,update,100000,batch=1000,1.5129000006709248e-05,,
+segment_tree,insert,100000,batch=1000,8.132199989631773e-06,,
+segment_tree,delete,100000,batch=1000,8.569599944166839e-06,,
+segment_tree,update,100000,batch=1000,1.664419996086508e-05,,
+interval_tree,build,250000,,0.17143960000248626,61.40059280395508,250000
+interval_tree,size,250000,,,57.58443832397461,
+segment_tree,build,250000,,0.08707089995732531,76.1853666305542,250000
+segment_tree,size,250000,,,34.71884822845459,
+interval_tree,overlap,250000,width=1 min;q=200,1.8014000088442116e-05,,19.38
+interval_tree,overlap_visits,250000,width=1 min;q=200,1.6445000073872507e-05,,57.165
+linear_scan,overlap,250000,width=1 min;q=200,0.00018206899985671044,,19.38
+interval_tree,overlap,250000,width=10 min;q=200,2.0544499857351184e-05,,29.425
+interval_tree,overlap_visits,250000,width=10 min;q=200,1.753599994117394e-05,,67.22
+linear_scan,overlap,250000,width=10 min;q=200,0.00017583149980055168,,29.425
+interval_tree,overlap,250000,width=1 h;q=200,3.47140000667423e-05,,84.9
+interval_tree,overlap_visits,250000,width=1 h;q=200,3.145750000840053e-05,,122.75
+linear_scan,overlap,250000,width=1 h;q=200,0.00017070649977540597,,84.9
+interval_tree,overlap,250000,width=6 h;q=200,0.00010085999994771555,,387.815
+interval_tree,overlap_visits,250000,width=6 h;q=200,8.649149996927008e-05,,425.42
+linear_scan,overlap,250000,width=6 h;q=200,0.00017687549989204855,,387.815
+interval_tree,overlap,250000,width=24 h;q=200,0.00031326399999670685,,1387.765
+interval_tree,overlap_visits,250000,width=24 h;q=200,0.0002598879998549819,,1425.235
+linear_scan,overlap,250000,width=24 h;q=200,0.0001859804999548942,,1387.765
+interval_tree,stab_count,250000,q=200,1.793950010323897e-05,,18.225
+segment_tree,stab_count,250000,q=200,4.436000017449259e-06,,18.225
+linear_scan,stab_count,250000,q=200,0.00031755900010466576,,18.225
+segment_tree,max_concurrency,250000,width=6 h;q=200,1.0579000227153301e-05,,29.655
+linear_scan,max_concurrency,250000,width=6 h;q=10,0.006160890002502128,,30.1
+interval_tree,overlap_no_outliers,250000,width=1 min;q=200,1.4262500044424087e-05,,17.435
+interval_tree,overlap_no_outliers_visits,250000,width=1 min;q=200,1.2251999869477004e-05,,41.685
+interval_tree,insert,250000,batch=1000,9.013000002596527e-06,,
+interval_tree,delete,250000,batch=1000,9.142299997620285e-06,,
+interval_tree,update,250000,batch=1000,1.8258999974932523e-05,,
+segment_tree,insert,250000,batch=1000,9.102699987124652e-06,,
+segment_tree,delete,250000,batch=1000,9.706900047603994e-06,,
+segment_tree,update,250000,batch=1000,1.8886599980760365e-05,,
+interval_tree,build,500000,,0.35100690001854673,122.80630111694336,500000
+interval_tree,size,500000,,,115.17538833618164,
+segment_tree,build,500000,,0.20330300001660362,151.5241575241089,500000
+segment_tree,size,500000,,,68.73278713226318,
+interval_tree,overlap,500000,width=1 min;q=200,3.3073500089813025e-05,,37.97
+interval_tree,overlap_visits,500000,width=1 min;q=200,2.7774000191129744e-05,,98.86
+linear_scan,overlap,500000,width=1 min;q=200,0.00045242249994771556,,37.97
+interval_tree,overlap,500000,width=10 min;q=200,3.8708499923814086e-05,,58.685
+interval_tree,overlap_visits,500000,width=10 min;q=200,3.1459500023629515e-05,,119.28
+linear_scan,overlap,500000,width=10 min;q=200,0.0005553270000382326,,58.685
+interval_tree,overlap,500000,width=1 h;q=200,6.437050004024059e-05,,170.09
+interval_tree,overlap_visits,500000,width=1 h;q=200,5.2462499879766256e-05,,230.87
+linear_scan,overlap,500000,width=1 h;q=200,0.0004728915001032874,,170.09
+interval_tree,overlap,500000,width=6 h;q=200,0.00019939949997933583,,776.065
+interval_tree,overlap_visits,500000,width=6 h;q=200,0.0001684450000175275,,836.835
+linear_scan,overlap,500000,width=6 h;q=200,0.0004450420002103783,,776.065
+interval_tree,overlap,500000,width=24 h;q=200,0.0006420434999745339,,2779.375
+interval_tree,overlap_visits,500000,width=24 h;q=200,0.000541061499970965,,2840.17
+linear_scan,overlap,500000,width=24 h;q=200,0.0005484214998432435,,2779.375
+interval_tree,stab_count,500000,q=200,3.3515999966766685e-05,,35.695
+segment_tree,stab_count,500000,q=200,4.9444998148828745e-06,,35.695
+linear_scan,stab_count,500000,q=200,0.0006807465001475066,,35.695
+segment_tree,max_concurrency,500000,width=6 h;q=200,1.178200007416308e-05,,53.795
+linear_scan,max_concurrency,500000,width=6 h;q=10,0.013047219999134541,,52.9
+interval_tree,overlap_no_outliers,500000,width=1 min;q=200,2.2515000018756837e-05,,34.31
+interval_tree,overlap_no_outliers_visits,500000,width=1 min;q=200,1.9479999900795518e-05,,68.605
+interval_tree,insert,500000,batch=1000,1.0172999987844378e-05,,
+interval_tree,delete,500000,batch=1000,1.014889997895807e-05,,
+interval_tree,update,500000,batch=1000,2.0661899994593114e-05,,
+segment_tree,insert,500000,batch=1000,1.0369300027377903e-05,,
+segment_tree,delete,500000,batch=1000,1.0896500025410206e-05,,
+segment_tree,update,500000,batch=1000,2.129949996015057e-05,,
+interval_tree,build,1000000,,0.7187146000214852,245.6178855895996,1000000
+interval_tree,size,1000000,,,230.35751724243164,
+segment_tree,build,1000000,,0.4826353000244126,299.7927141189575,1000000
+segment_tree,size,1000000,,,134.75318813323975,
+interval_tree,overlap,1000000,width=1 min;q=200,6.419450015528127e-05,,77.135
+interval_tree,overlap_visits,1000000,width=1 min;q=200,5.35374999162741e-05,,188.855
+linear_scan,overlap,1000000,width=1 min;q=200,0.001720286500058137,,77.135
+interval_tree,overlap,1000000,width=10 min;q=200,7.699500012677163e-05,,118.36
+interval_tree,overlap_visits,1000000,width=10 min;q=200,6.430499983252958e-05,,229.905
+linear_scan,overlap,1000000,width=10 min;q=200,0.001671452500158921,,118.36
+interval_tree,overlap,1000000,width=1 h;q=200,0.00013094099995214492,,340.81
+interval_tree,overlap_visits,1000000,width=1 h;q=200,0.00010890750010730699,,452.375
+linear_scan,overlap,1000000,width=1 h;q=200,0.001525456000235863,,340.81
+interval_tree,overlap,1000000,width=6 h;q=200,0.0003989035001723096,,1552.95
+interval_tree,overlap_visits,1000000,width=6 h;q=200,0.0003440020000562072,,1664.44
+linear_scan,overlap,1000000,width=6 h;q=200,0.0016942709998693318,,1552.95
+interval_tree,overlap,1000000,width=24 h;q=200,0.0013155689998529852,,5556.21
+interval_tree,overlap_visits,1000000,width=24 h;q=200,0.0011144785000942647,,5667.4
+linear_scan,overlap,1000000,width=24 h;q=200,0.0017032234999351204,,5556.21
+interval_tree,stab_count,1000000,q=200,6.453700014390051e-05,,72.595
+segment_tree,stab_count,1000000,q=200,5.34399994648993e-06,,72.595
+linear_scan,stab_count,1000000,q=200,0.0019849165002233347,,72.595
+segment_tree,max_concurrency,1000000,width=6 h;q=200,1.2910999939776958e-05,,99.635
+linear_scan,max_concurrency,1000000,width=6 h;q=10,0.027276550000533462,,97.2
+interval_tree,overlap_no_outliers,1000000,width=1 min;q=200,4.202849988359958e-05,,69.495
+interval_tree,overlap_no_outliers_visits,1000000,width=1 min;q=200,3.4330000053159894e-05,,124.2
+interval_tree,insert,1000000,batch=1000,1.1516500031575561e-05,,
+interval_tree,delete,1000000,batch=1000,1.1773300007916986e-05,,
+interval_tree,update,1000000,batch=1000,2.3292900004889815e-05,,
+segment_tree,insert,1000000,batch=1000,1.1800099979154766e-05,,
+segment_tree,delete,1000000,batch=1000,1.2317099957726896e-05,,
+segment_tree,update,1000000,batch=1000,2.469990000827238e-05,,
+interval_tree,build,1457690,,1.07987299998058,375.3910484313965,1457690
+interval_tree,size,1457690,,,353.14685440063477,
+segment_tree,build,1457690,,0.8007817000034265,537.0169248580933,1457690
+segment_tree,size,1457690,,,227.71027278900146,
+interval_tree,overlap,1457690,width=1 min;q=200,9.513649973087013e-05,,112.535
+interval_tree,overlap_visits,1457690,width=1 min;q=200,7.77699999161996e-05,,272.1
+linear_scan,overlap,1457690,width=1 min;q=200,0.0036251284999889322,,112.535
+interval_tree,overlap,1457690,width=10 min;q=200,0.00010914400016190484,,172.445
+interval_tree,overlap_visits,1457690,width=10 min;q=200,9.236499987309799e-05,,332.16
+linear_scan,overlap,1457690,width=10 min;q=200,0.0037054834997979924,,172.445
+interval_tree,overlap,1457690,width=1 h;q=200,0.000187430499936454,,496.4
+interval_tree,overlap_visits,1457690,width=1 h;q=200,0.00015325749991461634,,655.84
+linear_scan,overlap,1457690,width=1 h;q=200,0.003638776000007056,,496.4
+interval_tree,overlap,1457690,width=6 h;q=200,0.0005722380001679994,,2257.9
+interval_tree,overlap_visits,1457690,width=6 h;q=200,0.0004847454998525791,,2417.405
+linear_scan,overlap,1457690,width=6 h;q=200,0.003873413999972399,,2257.9
+interval_tree,overlap,1457690,width=24 h;q=200,0.0019194375001825392,,8093.385
+interval_tree,overlap_visits,1457690,width=24 h;q=200,0.0015824735001660883,,8252.745
+linear_scan,overlap,1457690,width=24 h;q=200,0.003691829500021413,,8093.385
+interval_tree,stab_count,1457690,q=200,9.101650008233264e-05,,105.905
+segment_tree,stab_count,1457690,q=200,5.768999981228262e-06,,105.905
+linear_scan,stab_count,1457690,q=200,0.004200541999889538,,105.905
+segment_tree,max_concurrency,1457690,width=6 h;q=200,1.4084000140428543e-05,,141.275
+linear_scan,max_concurrency,1457690,width=6 h;q=10,0.04515402999822982,,137.5
+interval_tree,overlap_no_outliers,1457690,width=1 min;q=200,5.6357000139541925e-05,,100.995
+interval_tree,overlap_no_outliers_visits,1457690,width=1 min;q=200,4.576450010063127e-05,,175.76
+interval_tree,insert,1457690,batch=1000,1.2439300015103071e-05,,
+interval_tree,delete,1457690,batch=1000,1.2245799996890128e-05,,
+interval_tree,update,1457690,batch=1000,2.499609999358654e-05,,
+segment_tree,insert,1457690,batch=1000,1.2457499979063869e-05,,
+segment_tree,delete,1457690,batch=1000,1.30677999695763e-05,,
+segment_tree,update,1457690,batch=1000,2.5223999982699753e-05,,
