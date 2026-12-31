@@ -1,3 +1,5 @@
+import gc
+
 import numpy as np
 import pytest
 from test_segment_intersection_oracle import CASES
@@ -94,3 +96,20 @@ def test_real_scale_coordinates():
 def test_cleaned_trips(raw_rows):
     trips, _ = clean(raw_rows(60))
     assert len(_check(oracle.segments_from_trips(trips))) > 0
+
+
+def test_sweep_leaves_no_reference_cycles():
+    # the benchmark times with the garbage collector off: one cycle per event filled the memory at 20k trips
+    segs = np.random.default_rng(0).integers(0, 1_000, size=(60, 4))
+    count_intersections(segs[:2])
+    gc.collect()
+    gc.freeze()  # ignore what other tests left behind
+    gc.disable()
+    try:
+        k = count_intersections(segs)
+        left = gc.collect()
+    finally:
+        gc.enable()
+        gc.unfreeze()
+    assert k > 200
+    assert left < 50

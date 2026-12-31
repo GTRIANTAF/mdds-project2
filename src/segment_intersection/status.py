@@ -220,20 +220,21 @@ class Status:
     def containing(self) -> list[int]:
         """The segments of the status through p, from bottom to top in the order before p: L(p) and C(p)."""
         out = []
-
-        def visit(node):
-            if node is None:
-                return
-            side = self._vs_p(node.seg)
-            if side >= 0:
-                visit(node.left)
-            if side == 0:
-                out.append(node.seg)
-            if side <= 0:
-                visit(node.right)
-
-        visit(self._root)
+        self._collect(self._root, out)
         return out
+
+    def _collect(self, node: _Node | None, out: list[int]) -> None:
+        # a method, not a nested function: a recursive closure is a reference cycle, and one per event fills the
+        # memory while the benchmark has the garbage collector off
+        if node is None:
+            return
+        side = self._vs_p(node.seg)
+        if side >= 0:
+            self._collect(node.left, out)
+        if side == 0:
+            out.append(node.seg)
+        if side <= 0:
+            self._collect(node.right, out)
 
     def below_point(self) -> int | None:
         """The highest segment strictly below p, or None."""
